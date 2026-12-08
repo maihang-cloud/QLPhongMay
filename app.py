@@ -463,7 +463,7 @@ def admin_required(f):
             msg = "Tài khoản Contributor chỉ có quyền XEM dữ liệu, không có quyền thực hiện thao tác thêm, sửa, duyệt hoặc xóa!"
             if request.is_json or request.path.startswith('/api/') or request.headers.get('X-Requested-With') == 'XMLHttpRequest':
                 return jsonify({'success': False, 'readonly': True, 'message': msg}), 403
-            flash(f"🔒 {msg}", "warning")
+            flash(f"{msg}", "warning")
             return redirect(request.referrer or url_for('admin_panel'))
 
         return f(*args, **kwargs)
@@ -1471,7 +1471,7 @@ def submit_issue():
     user_email = get_current_user_email()
     allowed, retry_after = check_submission_rate_limit(user_email)
     if not allowed:
-        flash(f"⚠️ Giới hạn tốc độ gửi: Mỗi tài khoản chỉ được gửi tối đa 2 đơn trong vòng 1 phút để chống spam. Vui lòng đợi {retry_after} giây nữa trước khi gửi tiếp.", "danger")
+        flash(f"Giới hạn tốc độ gửi: Mỗi tài khoản chỉ được gửi tối đa 2 đơn trong vòng 1 phút để chống spam. Vui lòng đợi {retry_after} giây nữa trước khi gửi tiếp.", "danger")
         return redirect(url_for('report_page'))
 
     reporter_name = (request.form.get('reporter_name') or get_current_user_name() or '').strip()
@@ -1482,7 +1482,7 @@ def submit_issue():
     description = (request.form.get('description') or '').strip()
 
     if not department or not description:
-        flash("⚠️ Vui lòng chọn Khoa / Đơn vị và nhập Mô tả tình trạng chi tiết (bắt buộc) trước khi gửi!", "danger")
+        flash("Vui lòng chọn Khoa / Đơn vị và nhập Mô tả tình trạng chi tiết (bắt buộc) trước khi gửi!", "danger")
         return redirect(url_for('report_page', room=room))
     
     conn = get_db_connection()
@@ -1570,7 +1570,7 @@ def check_room_slot_availability(conn, room, dow, req_start, req_end, ref_date, 
             'assigned_room': None,
             'free_rooms': [],
             'conflict_detail': 'Thiếu thông tin Thứ hoặc Tiết học.',
-            'message': '⚠️ Vui lòng chọn đầy đủ Thứ, Tiết bắt đầu và Tiết kết thúc!'
+            'message': 'Vui lòng chọn đầy đủ Thứ, Tiết bắt đầu và Tiết kết thúc!'
         }
     if req_start >= req_end or req_start < 1 or req_end > 10:
         return {
@@ -1578,7 +1578,7 @@ def check_room_slot_availability(conn, room, dow, req_start, req_end, ref_date, 
             'assigned_room': None,
             'free_rooms': [],
             'conflict_detail': 'Khung tiết không hợp lệ.',
-            'message': '⚠️ Tiết học phải nằm trong khoảng 1 đến 10 và Tiết bắt đầu phải nhỏ hơn Tiết kết thúc!'
+            'message': 'Tiết học phải nằm trong khoảng 1 đến 10 và Tiết bắt đầu phải nhỏ hơn Tiết kết thúc!'
         }
 
     ref_date = ref_date or get_vn_today()
@@ -1671,7 +1671,7 @@ def check_room_slot_availability(conn, room, dow, req_start, req_end, ref_date, 
             'assigned_room': None,
             'free_rooms': [],
             'conflict_detail': f'Tất cả 8 phòng đều đã kín lịch ({day_str}, {period_str}).',
-            'message': f"⚠️ Không thể gửi yêu cầu: {day_str} ngày {date_disp} ({period_str}) hiện tất cả 8 phòng máy đều đã kín lịch! Vui lòng chọn khung tiết hoặc ngày khác."
+            'message': f"Không thể gửi yêu cầu: {day_str} ngày {date_disp} ({period_str}) hiện tất cả 8 phòng máy đều đã kín lịch! Vui lòng chọn khung tiết hoặc ngày khác."
         }
 
     if req_room in free_rooms:
@@ -1694,7 +1694,7 @@ def check_room_slot_availability(conn, room, dow, req_start, req_end, ref_date, 
         'assigned_room': None,
         'free_rooms': free_rooms,
         'conflict_detail': c_reason,
-        'message': f"⚠️ Phòng P.{req_room} bị trùng lịch vào {day_str} ngày {date_disp} ({period_str}) — {c_reason}.{suggest}"
+        'message': f"Phòng P.{req_room} bị trùng lịch vào {day_str} ngày {date_disp} ({period_str}) — {c_reason}.{suggest}"
     }
 
 
@@ -1706,12 +1706,12 @@ def submit_booking():
     cfg = get_booking_status_config()
     is_admin = (get_user_admin_role(user_email) in ('super_admin', 'contributor'))
     if not cfg['enabled'] and not is_admin:
-        flash(f"⚠️ Cổng đăng ký mượn phòng hiện đang tạm khóa: {cfg['notice']}", "danger")
+        flash(f"Cổng đăng ký mượn phòng hiện đang tạm khóa: {cfg['notice']}", "danger")
         return redirect(url_for('booking_page'))
 
     allowed, retry_after = check_submission_rate_limit(user_email)
     if not allowed:
-        flash(f"⚠️ Giới hạn tốc độ gửi: Mỗi tài khoản chỉ được gửi tối đa 2 đơn trong vòng 1 phút để chống spam. Vui lòng đợi {retry_after} giây nữa trước khi gửi tiếp.", "danger")
+        flash(f"Giới hạn tốc độ gửi: Mỗi tài khoản chỉ được gửi tối đa 2 đơn trong vòng 1 phút để chống spam. Vui lòng đợi {retry_after} giây nữa trước khi gửi tiếp.", "danger")
         return redirect(url_for('booking_page'))
 
     requester_name = request.form.get('requester_name') or get_current_user_name()
@@ -1729,7 +1729,7 @@ def submit_booking():
     
     # Validate tiết bắt đầu và kết thúc
     if start_period is None or end_period is None or day_of_week is None:
-        flash("⚠️ Vui lòng chọn đầy đủ Thứ, Tiết bắt đầu và Tiết kết thúc!", "danger")
+        flash("Vui lòng chọn đầy đủ Thứ, Tiết bắt đầu và Tiết kết thúc!", "danger")
         return redirect(url_for('booking_page'))
     if start_period >= end_period:
         flash("Tiết bắt đầu phải nhỏ hơn tiết kết thúc!", "danger")
@@ -1814,7 +1814,7 @@ def submit_bulk_booking():
         return jsonify({
             'success': False,
             'booking_closed': True,
-            'message': f"⚠️ Cổng đăng ký mượn phòng hiện đang tạm khóa: {cfg['notice']}"
+            'message': f"Cổng đăng ký mượn phòng hiện đang tạm khóa: {cfg['notice']}"
         }), 403
 
     allowed, retry_after = check_submission_rate_limit(user_email)
@@ -1822,7 +1822,7 @@ def submit_bulk_booking():
         return jsonify({
             'success': False,
             'rate_limited': True,
-            'message': f'⚠️ Giới hạn tốc độ gửi: Mỗi tài khoản chỉ được gửi tối đa 2 đơn trong vòng 1 phút để chống spam. Vui lòng đợi {retry_after} giây nữa trước khi gửi tiếp.'
+            'message': f'Giới hạn tốc độ gửi: Mỗi tài khoản chỉ được gửi tối đa 2 đơn trong vòng 1 phút để chống spam. Vui lòng đợi {retry_after} giây nữa trước khi gửi tiếp.'
         }), 429
 
     data = request.get_json()
@@ -1944,7 +1944,7 @@ def check_conflict():
             'is_free': False,
             'assigned_room': None,
             'free_rooms': [],
-            'message': '⚠️ Vui lòng chọn đầy đủ Thứ, Tiết bắt đầu và Tiết kết thúc hợp lệ!'
+            'message': 'Vui lòng chọn đầy đủ Thứ, Tiết bắt đầu và Tiết kết thúc hợp lệ!'
         })
 
     raw_req_date = data.get('study_period') or data.get('study_date') or ''
@@ -1968,7 +1968,7 @@ def submit_cancellation():
     user_email = get_current_user_email()
     allowed, retry_after = check_submission_rate_limit(user_email)
     if not allowed:
-        flash(f"⚠️ Giới hạn tốc độ gửi: Mỗi tài khoản chỉ được gửi tối đa 2 đơn trong vòng 1 phút để chống spam. Vui lòng đợi {retry_after} giây nữa trước khi gửi tiếp.", "danger")
+        flash(f"Giới hạn tốc độ gửi: Mỗi tài khoản chỉ được gửi tối đa 2 đơn trong vòng 1 phút để chống spam. Vui lòng đợi {retry_after} giây nữa trước khi gửi tiếp.", "danger")
         return redirect(url_for('cancellation_page'))
 
     teacher_name = (request.form.get('teacher_name') or get_current_user_name() or '').strip()
@@ -1979,7 +1979,7 @@ def submit_cancellation():
     reason = (request.form.get('reason') or '').strip()
 
     if not department or not cancel_date or not room or not period:
-        flash("⚠️ Vui lòng điền đầy đủ Ngày vắng, Phòng, Ca/Tiết và Khoa / Đơn vị!", "danger")
+        flash("Vui lòng điền đầy đủ Ngày vắng, Phòng, Ca/Tiết và Khoa / Đơn vị!", "danger")
         return redirect(url_for('cancellation_page'))
 
     conn = get_db_connection()
@@ -2677,7 +2677,7 @@ def admin_add_equipment():
     notes = (request.form.get('notes') or '').strip()
 
     if not name:
-        flash("⚠️ Vui lòng nhập Tên / Model thiết bị!", "warning")
+        flash("Vui lòng nhập Tên / Model thiết bị!", "warning")
         return redirect(url_for('admin_panel', tab='equipment'))
 
     conn = get_db_connection()
@@ -2694,7 +2694,7 @@ def admin_add_equipment():
     conn.commit()
     conn.close()
     label = "kho thiết bị dự phòng" if mode == 'spare' else f"danh sách thiết bị đang dùng ({room})"
-    flash(f"✅ Đã thêm '{name}' (SL: {quantity}) vào {label}!", "success")
+    flash(f"Đã thêm '{name}' (SL: {quantity}) vào {label}!", "success")
     return redirect(url_for('admin_panel', tab='equipment', eq_view=mode))
 
 
@@ -2713,7 +2713,7 @@ def admin_adjust_equipment_stock(asset_id):
     row = conn.execute("SELECT * FROM equipment_assets WHERE id = ?", (asset_id,)).fetchone()
     if not row:
         conn.close()
-        flash("⚠️ Không tìm thấy thiết bị!", "danger")
+        flash("Không tìm thấy thiết bị!", "danger")
         return redirect(url_for('admin_panel', tab='equipment', eq_view='spare'))
 
     cur_qty = int(row['quantity'] or 0)
@@ -2739,11 +2739,11 @@ def admin_adjust_equipment_stock(asset_id):
 
     min_st = int(row['min_stock'] or 0)
     if new_qty == 0:
-        flash(f"🔴 {verb} '{row['name']}': ĐÃ HẾT KHO (Tồn: 0)! Vui lòng lên kế hoạch nhập bổ sung.", "danger")
+        flash(f"{verb} '{row['name']}': ĐÃ HẾT KHO (Tồn: 0)! Vui lòng lên kế hoạch nhập bổ sung.", "danger")
     elif new_qty <= min_st:
-        flash(f"🟠 {verb} '{row['name']}': Tồn kho còn {new_qty} (≤ ngưỡng {min_st} — Sắp hết kho!).", "warning")
+        flash(f"{verb} '{row['name']}': Tồn kho còn {new_qty} (≤ ngưỡng {min_st} — Sắp hết kho!).", "warning")
     else:
-        flash(f"✅ {verb} '{row['name']}' thành công! Tồn kho hiện tại: {new_qty}.", "success")
+        flash(f"{verb} '{row['name']}' thành công! Tồn kho hiện tại: {new_qty}.", "success")
     return redirect(url_for('admin_panel', tab='equipment', eq_view='spare'))
 
 
@@ -2777,7 +2777,7 @@ def admin_update_equipment(asset_id):
         ''', (room, quantity, min_stock, status, notes, get_current_user_email() or 'Admin', get_vn_now_str('%H:%M %d/%m/%Y'), asset_id))
         conn.commit()
         eq_view = row['mode']
-        flash(f"✅ Đã cập nhật thiết bị '{row['name']}'!", "success")
+        flash(f"Đã cập nhật thiết bị '{row['name']}'!", "success")
     else:
         eq_view = 'in_use'
     conn.close()
@@ -2794,7 +2794,7 @@ def admin_delete_equipment(asset_id):
     conn.execute("DELETE FROM equipment_assets WHERE id = ?", (asset_id,))
     conn.commit()
     conn.close()
-    flash(f"🗑️ Đã xóa thiết bị '{row['name'] if row else asset_id}'.", "info")
+    flash(f"Đã xóa thiết bị '{row['name'] if row else asset_id}'.", "info")
     return redirect(url_for('admin_panel', tab='equipment', eq_view=eq_view))
 
 @app.route('/api/network-heartbeat', methods=['POST'])
@@ -3029,7 +3029,7 @@ def save_network_config():
     if request.is_json or request.headers.get('X-Requested-With') == 'XMLHttpRequest':
         return jsonify({'success': True, 'message': 'Đã lưu cấu hình IP WAN, Port, Model & Tài khoản cho 8 Router!'})
 
-    flash("✅ Đã lưu cấu hình IP WAN, Port, Model (GCC6010 / AirPro) & 2 Tài khoản Admin cho 8 Router!", "success")
+    flash("Đã lưu cấu hình IP WAN, Port, Model (GCC6010 / AirPro) & 2 Tài khoản Admin cho 8 Router!", "success")
     return redirect(url_for('admin_panel', tab=return_tab))
 
 
@@ -3191,7 +3191,7 @@ def save_ca_time_config():
             conn.execute("INSERT OR REPLACE INTO system_settings (key, value) VALUES (?, ?)", (f'ca{slot}_end', e_val))
     conn.commit()
     conn.close()
-    flash("✅ Đã cập nhật khung giờ 4 Ca học thành công!", "success")
+    flash("Đã cập nhật khung giờ 4 Ca học thành công!", "success")
     return redirect(url_for('admin_panel', tab=return_tab))
 
 
@@ -3476,7 +3476,7 @@ def add_overtime():
             hours = 0.0
 
     if not ot_date or not staff_name or hours <= 0:
-        flash("⚠️ Vui lòng nhập đầy đủ Ngày, Tên nhân sự và Số giờ tăng ca hợp lệ!", "warning")
+        flash("Vui lòng nhập đầy đủ Ngày, Tên nhân sự và Số giờ tăng ca hợp lệ!", "warning")
         return redirect(url_for('admin_panel', tab='overtime'))
 
     conn = get_db_connection()
@@ -3488,7 +3488,7 @@ def add_overtime():
     conn.close()
 
     target_month = ot_date[:7] if len(ot_date) >= 7 else 'all'
-    flash(f"✅ Đã ghi nhận lịch tăng ca cho {staff_name} ({hours:g} giờ - {ot_date}) thành công!", "success")
+    flash(f"Đã ghi nhận lịch tăng ca cho {staff_name} ({hours:g} giờ - {ot_date}) thành công!", "success")
     return redirect(url_for('admin_panel', tab='overtime', ot_month=target_month))
 
 
@@ -3508,7 +3508,7 @@ def toggle_overtime_status(ot_id):
         conn.execute("UPDATE overtime_records SET status = ? WHERE id = ?", (new_status, ot_id))
         conn.commit()
         st_text = "Đã làm" if new_status == 'Completed' else "Chưa tới hạn"
-        flash(f"✅ Đã cập nhật trạng thái ca tăng ca của {row['staff_name']} sang '{st_text}'!", "success")
+        flash(f"Đã cập nhật trạng thái ca tăng ca của {row['staff_name']} sang '{st_text}'!", "success")
     conn.close()
     return redirect(url_for('admin_panel', tab='overtime', ot_month=current_month if current_month else None))
 
@@ -3522,7 +3522,7 @@ def delete_overtime(ot_id):
     conn.execute("DELETE FROM overtime_records WHERE id = ?", (ot_id,))
     conn.commit()
     conn.close()
-    flash("🗑️ Đã xóa bản ghi tăng ca thành công!", "success")
+    flash("Đã xóa bản ghi tăng ca thành công!", "success")
     return redirect(url_for('admin_panel', tab='overtime', ot_month=current_month if current_month else None))
 
 
@@ -3633,7 +3633,7 @@ def add_worklog():
     completed_date = today_iso if status == 'completed' else None
 
     if not content:
-        flash("⚠️ Vui lòng nhập nội dung công việc!", "warning")
+        flash("Vui lòng nhập nội dung công việc!", "warning")
         return redirect(url_for('admin_panel', tab='worklog'))
 
     conn = get_db_connection()
@@ -3644,7 +3644,7 @@ def add_worklog():
     conn.commit()
     conn.close()
 
-    flash("✅ Đã thêm công việc mới vào Nhật ký công việc!", "success")
+    flash("Đã thêm công việc mới vào Nhật ký công việc!", "success")
     return redirect(url_for('admin_panel', tab='worklog'))
 
 
@@ -3662,7 +3662,7 @@ def edit_worklog(log_id):
     status = (request.form.get('status') or 'in_progress').strip()
 
     if not content:
-        flash("⚠️ Nội dung công việc không được để trống!", "warning")
+        flash("Nội dung công việc không được để trống!", "warning")
         return redirect(url_for('admin_panel', tab='worklog'))
 
     today_iso = get_vn_today_iso()
@@ -3682,7 +3682,7 @@ def edit_worklog(log_id):
     conn.commit()
     conn.close()
 
-    flash(f"✏️ Đã cập nhật công việc #{log_id} thành công!", "success")
+    flash(f"Đã cập nhật công việc #{log_id} thành công!", "success")
     return redirect(url_for('admin_panel', tab='worklog'))
 
 
@@ -3712,7 +3712,7 @@ def toggle_worklog_status(log_id):
 
         if nxt == 'completed':
             dur = calculate_worklog_duration(row['work_date'], completed_date, 'completed')
-            flash(f"✅ Đã chuyển trạng thái sang 'Hoàn thành' (Thời gian xử lý: {dur['label']})!", "success")
+            flash(f"Đã chuyển trạng thái sang 'Hoàn thành' (Thời gian xử lý: {dur['label']})!", "success")
         else:
             flash(f"🔄 Đã chuyển trạng thái công việc sang '{WORKLOG_STATUS_LABELS.get(nxt, nxt)}'!", "success")
     conn.close()
@@ -3727,7 +3727,7 @@ def delete_worklog(log_id):
     conn.execute("DELETE FROM work_logs WHERE id = ?", (log_id,))
     conn.commit()
     conn.close()
-    flash("🗑️ Đã xóa bản ghi công việc thành công!", "success")
+    flash("Đã xóa bản ghi công việc thành công!", "success")
     return redirect(url_for('admin_panel', tab='worklog'))
 
 
@@ -3742,9 +3742,9 @@ def bulk_delete_worklogs():
         conn.execute(f"DELETE FROM work_logs WHERE id IN ({placeholders})", selected_ids)
         conn.commit()
         conn.close()
-        flash(f"🗑️ Đã xóa {len(selected_ids)} công việc được chọn khỏi Nhật ký!", "success")
+        flash(f"Đã xóa {len(selected_ids)} công việc được chọn khỏi Nhật ký!", "success")
     else:
-        flash("⚠️ Chưa có công việc nào được chọn để xóa.", "warning")
+        flash("Chưa có công việc nào được chọn để xóa.", "warning")
     return redirect(url_for('admin_panel', tab='worklog'))
 
 
@@ -3936,7 +3936,7 @@ def add_deploy_campaign():
     """Khởi tạo một đợt triển khai (Deploy Campaign) mới cho 8 phòng máy."""
     campaign_name = (request.form.get('campaign_name') or '').strip()
     if not campaign_name:
-        flash("⚠️ Vui lòng nhập tên đợt triển khai mới!", "warning")
+        flash("Vui lòng nhập tên đợt triển khai mới!", "warning")
         return redirect(url_for('admin_panel', tab='worklog', wl_view='deploy'))
 
     now_short = get_vn_now_str('%H:%M %d/%m/%Y')
@@ -3950,7 +3950,7 @@ def add_deploy_campaign():
     conn.commit()
     conn.close()
 
-    flash(f"🚀 Đã khởi tạo đợt triển khai '{campaign_name}' cho 8 phòng máy!", "success")
+    flash(f"Đã khởi tạo đợt triển khai '{campaign_name}' cho 8 phòng máy!", "success")
     return redirect(url_for('admin_panel', tab='worklog', wl_view='deploy', deploy_campaign=campaign_name))
 
 
@@ -3964,7 +3964,7 @@ def delete_deploy_campaign():
         conn.execute("DELETE FROM deployment_checklists WHERE campaign_name = ?", (campaign_name,))
         conn.commit()
         conn.close()
-        flash(f"🗑️ Đã xóa đợt triển khai '{campaign_name}'!", "success")
+        flash(f"Đã xóa đợt triển khai '{campaign_name}'!", "success")
     return redirect(url_for('admin_panel', tab='worklog', wl_view='deploy'))
 
 
@@ -4215,7 +4215,7 @@ def add_admin_permission():
     return_tab = (request.form.get('return_tab') or 'settings').strip()
     current_email = (get_current_user_email() or '').strip().lower()
     if current_email != SUPER_ADMIN_EMAIL.lower():
-        flash("🔒 Chỉ Super Admin (mlhang@hcmus.edu.vn) mới có quyền thêm hoặc thay đổi phân quyền!", "danger")
+        flash("Chỉ Super Admin (mlhang@hcmus.edu.vn) mới có quyền thêm hoặc thay đổi phân quyền!", "danger")
         return redirect(url_for('admin_panel', tab=return_tab))
 
     email = (request.form.get('email') or '').strip().lower()
@@ -4242,7 +4242,7 @@ def add_admin_permission():
         # Nếu tài khoản đang nằm trong danh sách khóa thì gỡ khóa để vào xem được
         conn.execute("DELETE FROM blocked_users WHERE LOWER(email) = LOWER(?)", (email,))
         conn.commit()
-        flash(f"✅ Đã cấp quyền Contributor (Chỉ xem) cho tài khoản {email} thành công!", "success")
+        flash(f"Đã cấp quyền Contributor (Chỉ xem) cho tài khoản {email} thành công!", "success")
     except Exception as e:
         flash(f"Lỗi khi thêm phân quyền: {e}", "danger")
     finally:
@@ -4258,7 +4258,7 @@ def delete_admin_permission(perm_id):
     return_tab = (request.form.get('return_tab') or 'settings').strip()
     current_email = (get_current_user_email() or '').strip().lower()
     if current_email != SUPER_ADMIN_EMAIL.lower():
-        flash("🔒 Chỉ Super Admin (mlhang@hcmus.edu.vn) mới có quyền thu hồi phân quyền!", "danger")
+        flash("Chỉ Super Admin (mlhang@hcmus.edu.vn) mới có quyền thu hồi phân quyền!", "danger")
         return redirect(url_for('admin_panel', tab=return_tab))
 
     conn = get_db_connection()
@@ -4276,7 +4276,7 @@ def delete_admin_permission(perm_id):
     conn.execute("DELETE FROM admin_permissions WHERE id = ?", (perm_id,))
     conn.commit()
     conn.close()
-    flash(f"🗑️ Đã thu hồi quyền Contributor của tài khoản {row['email']}.", "info")
+    flash(f"Đã thu hồi quyền Contributor của tài khoản {row['email']}.", "info")
     return redirect(url_for('admin_panel', tab=return_tab))
 
 
@@ -4423,7 +4423,7 @@ def toggle_early_end(schedule_id):
                 (today_str, schedule_id)
             )
             conn.commit()
-            flash(f"🔒 Đã đánh dấu kết thúc sớm môn '{row['subject_name']}' (P.{row['room']}). Ca máy này đã chuyển sang Khóa cửa và giải phóng phòng trống!", "warning")
+            flash(f"Đã đánh dấu kết thúc sớm môn '{row['subject_name']}' (P.{row['room']}). Ca máy này đã chuyển sang Khóa cửa và giải phóng phòng trống!", "warning")
         else:
             conn.execute(
                 "UPDATE schedules SET is_ended_early = 0, ended_early_date = NULL WHERE id = ?",
@@ -4474,7 +4474,7 @@ def delete_schedule(schedule_id):
     
     if row:
         cls_info = f" - Lớp {row['class_code']}" if row['class_code'] else ""
-        flash(f"🗑️ Đã xóa môn '{row['subject_name']}'{cls_info} (P.{row['room']}) khỏi Lịch học.", "success")
+        flash(f"Đã xóa môn '{row['subject_name']}'{cls_info} (P.{row['room']}) khỏi Lịch học.", "success")
     else:
         flash("Đã xóa lịch học thành công.", "success")
     return redirect(url_for('admin_panel', tab='schedules', schedule_filter=schedule_filter))
@@ -4492,9 +4492,9 @@ def bulk_delete_schedules():
         conn.execute(f"DELETE FROM schedules WHERE id IN ({placeholders})", selected_ids)
         conn.commit()
         conn.close()
-        flash(f"🗑️ Đã xóa {len(selected_ids)} lịch môn học được chọn khỏi Thời khóa biểu!", "success")
+        flash(f"Đã xóa {len(selected_ids)} lịch môn học được chọn khỏi Thời khóa biểu!", "success")
     else:
-        flash("⚠️ Chưa có môn học nào được chọn để xóa.", "warning")
+        flash("Chưa có môn học nào được chọn để xóa.", "warning")
     return redirect(url_for('admin_panel', tab='schedules', schedule_filter=schedule_filter))
 
 @app.route('/admin/delete_all_schedules', methods=['POST'])

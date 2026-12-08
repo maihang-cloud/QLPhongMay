@@ -926,7 +926,7 @@ let bookingCart = [];
 
         if (isNaN(sp) || isNaN(ep) || sp >= ep || sp < 1 || ep > 10) {
             if (alertBox && alertTxt) {
-                alertTxt.textContent = '⚠️ Tiết học phải nằm trong khoảng 1 đến 10 và Tiết bắt đầu phải nhỏ hơn Tiết kết thúc!';
+                alertTxt.textContent = 'Tiết học phải nằm trong khoảng 1 đến 10 và Tiết bắt đầu phải nhỏ hơn Tiết kết thúc!';
                 alertBox.classList.remove('d-none');
                 alertBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
             }
@@ -955,7 +955,7 @@ let bookingCart = [];
             const data = await resp.json();
             if (!data.is_free) {
                 if (alertBox && alertTxt) {
-                    alertTxt.textContent = data.message || '⚠️ Khung giờ bạn chọn đã kín lịch! Vui lòng chọn khung giờ hoặc ngày khác.';
+                    alertTxt.textContent = data.message || 'Khung giờ bạn chọn đã kín lịch! Vui lòng chọn khung giờ hoặc ngày khác.';
                     alertBox.classList.remove('d-none');
                     alertBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 } else {
