@@ -1755,10 +1755,9 @@
     const URGENT_TABS = ['requests', 'cancellations', 'issues'];
 
     function getActiveAdminTab() {
-        const activeTabEl = document.querySelector('#adminTabs .nav-link.active');
-        if (activeTabEl) {
-            const target = activeTabEl.getAttribute('data-bs-target') || '';
-            return target.replace('#', '');
+        const activePane = document.querySelector('#adminTabsContent > .tab-pane.active');
+        if (activePane && activePane.id) {
+            return activePane.id;
         }
         const urlParams = new URLSearchParams(window.location.search);
         return urlParams.get('tab') || 'dashboard';

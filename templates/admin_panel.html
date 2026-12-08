@@ -44,7 +44,7 @@
 
 <!-- ========================================== -->
 <!-- THANH ĐIỀU HƯỚNG CÁC TAB (LƯỚI 2 DÒNG × 4 CỘT) & CSS ĐỒNG BỘ DESKTOP/MOBILE -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/admin_panel.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/admin_panel.css', v='20261208') }}">
 {% set active_tab = request.args.get('tab', 'dashboard') %}
 {% set pending_issues = issues|selectattr("status", "in", ["Pending", "Processing"])|list %}
 {% set pending_cancellations = cancellations|selectattr("status", "in", ["Pending", "Processing"])|list %}
@@ -4616,7 +4616,49 @@ window.ADMIN_PANEL_CFG = {
     isContributorReadonly: {{ (is_contributor or false) | tojson }},
     deployRoomStateMap: {{ (deploy_data['room_map'] if deploy_data else {}) | tojson | safe }}
 };
+// Dự phòng tức thì cho 8 Menu & Sub-menu để không bao giờ bị đơ dù trình duyệt còn cache JS cũ
+if (typeof window.switchAdminMenu !== 'function') {
+    window._activateAdminPaneInline = function(paneId, worklogSubview) {
+        document.querySelectorAll('#adminTabsContent > .tab-pane').forEach(function(p) { p.classList.remove('show', 'active'); });
+        var target = document.getElementById(paneId);
+        if (target) target.classList.add('show', 'active');
+        if (paneId === 'worklog' && worklogSubview) {
+            var btn = document.getElementById(worklogSubview === 'deploy' ? 'btnSubViewDeploy' : 'btnSubViewDaily');
+            if (btn) btn.click();
+        }
+    };
+    window.switchAdminMenu = function(menuKey, defaultPaneId) {
+        document.querySelectorAll('#adminTabs .nav-link').forEach(function(b) { b.classList.remove('active'); });
+        var mainBtn = document.getElementById('menu-' + menuKey + '-btn');
+        if (mainBtn) mainBtn.classList.add('active');
+        document.querySelectorAll('#adminSubNav .admin-subnav-group').forEach(function(g) { g.classList.add('d-none'); });
+        var subGroup = document.getElementById('subnav-' + menuKey);
+        var subview = (menuKey === 'activity' && defaultPaneId === 'worklog') ? 'daily' : null;
+        if (subGroup) {
+            subGroup.classList.remove('d-none');
+            var firstBtn = subGroup.querySelector('.subnav-pill');
+            subGroup.querySelectorAll('.subnav-pill').forEach(function(b) { b.classList.remove('active'); });
+            if (firstBtn) firstBtn.classList.add('active');
+        }
+        window._activateAdminPaneInline(defaultPaneId, subview);
+        try { var u = new URL(window.location.href); u.searchParams.set('tab', defaultPaneId); window.history.replaceState({}, '', u.toString()); } catch (e) {}
+    };
+    window.switchAdminSubPane = function(menuKey, paneId, worklogSubview) {
+        document.querySelectorAll('#adminTabs .nav-link').forEach(function(b) { b.classList.remove('active'); });
+        var mainBtn = document.getElementById('menu-' + menuKey + '-btn');
+        if (mainBtn) mainBtn.classList.add('active');
+        document.querySelectorAll('#adminSubNav .admin-subnav-group').forEach(function(g) { g.classList.add('d-none'); });
+        var subGroup = document.getElementById('subnav-' + menuKey);
+        if (subGroup) {
+            subGroup.classList.remove('d-none');
+            var matchKey = (paneId === 'worklog' && worklogSubview === 'deploy') ? 'worklog-deploy' : paneId;
+            subGroup.querySelectorAll('.subnav-pill').forEach(function(b) { b.classList.toggle('active', b.getAttribute('data-pane') === matchKey); });
+        }
+        window._activateAdminPaneInline(paneId, worklogSubview);
+        try { var u = new URL(window.location.href); u.searchParams.set('tab', paneId); window.history.replaceState({}, '', u.toString()); } catch (e) {}
+    };
+}
 </script>
-<script src="{{ url_for('static', filename='js/admin_panel.js') }}"></script>
+<script src="{{ url_for('static', filename='js/admin_panel.js', v='20261208') }}"></script>
 {% endblock %}
 
