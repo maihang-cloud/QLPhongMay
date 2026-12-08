@@ -195,9 +195,91 @@
             font-weight: 500;
         }
         
-        /* Toast Notification Container */
-        .toast-container {
-            z-index: 1060;
+        /* Hybrid Notification UX: Top-Center Floating Banner + Center Success Modal */
+        .b42-top-alert-wrap {
+            position: fixed;
+            top: 72px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 1085;
+            width: min(94vw, 560px);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            pointer-events: none;
+        }
+        .b42-top-banner {
+            pointer-events: auto;
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            padding: 13px 16px 16px;
+            background: #FFFFFF;
+            border-radius: 14px;
+            border: 1px solid #CBD5E1;
+            border-left: 5px solid #2563EB;
+            box-shadow: 0 12px 30px rgba(15, 41, 66, 0.16);
+            color: #0F172A;
+            animation: b42SlideDown 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .b42-top-banner.is-success { border-color: #A7F3D0; border-left-color: #10B981; }
+        .b42-top-banner.is-danger  { border-color: #FECACA; border-left-color: #EF4444; }
+        .b42-top-banner.is-warning { border-color: #FDE68A; border-left-color: #F59E0B; }
+        .b42-top-banner .b42-banner-icon {
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            font-size: 1.05rem;
+            background: #EFF6FF;
+            color: #2563EB;
+        }
+        .b42-top-banner.is-success .b42-banner-icon { background: #DCFCE7; color: #059669; }
+        .b42-top-banner.is-danger  .b42-banner-icon { background: #FEE2E2; color: #DC2626; }
+        .b42-top-banner.is-warning .b42-banner-icon { background: #FEF3C7; color: #D97706; }
+        .b42-top-banner .b42-banner-progress {
+            position: absolute;
+            left: 0;
+            bottom: 0;
+            height: 3px;
+            width: 100%;
+            background: #2563EB;
+            transform-origin: left center;
+            animation: b42Countdown 6.5s linear forwards;
+        }
+        .b42-top-banner.is-success .b42-banner-progress { background: #10B981; }
+        .b42-top-banner.is-danger  .b42-banner-progress { background: #EF4444; }
+        .b42-top-banner.is-warning .b42-banner-progress { background: #F59E0B; }
+        .b42-top-banner:hover .b42-banner-progress { animation-play-state: paused; }
+        body.admin-dark-mode .b42-top-banner {
+            background: #161B22;
+            color: #E6EDF3;
+            box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
+        }
+        .b42-success-icon-ring {
+            width: 72px;
+            height: 72px;
+            border-radius: 50%;
+            background: #DCFCE7;
+            color: #059669;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2.3rem;
+            box-shadow: 0 0 0 10px rgba(16, 185, 129, 0.12);
+        }
+        @keyframes b42SlideDown {
+            from { opacity: 0; transform: translateY(-16px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes b42Countdown {
+            from { transform: scaleX(1); }
+            to   { transform: scaleX(0); }
         }
         
         /* Nav Pills (Admin) */
@@ -349,24 +431,92 @@
     </div>
     {% endif %}
 
-    <!-- FLASH MESSAGES (As Toasts) -->
-    <div class="toast-container position-fixed bottom-0 end-0 p-3">
-        {% with messages = get_flashed_messages(with_categories=true) %}
-            {% if messages %}
-                {% for category, message in messages %}
-                <div class="toast show align-items-center text-bg-{{ 'success' if category == 'success' else ('danger' if category in ['error', 'danger'] else 'primary') }} border-0 mb-2 shadow" role="alert" aria-live="assertive" aria-atomic="true">
-                  <div class="d-flex">
-                    <div class="toast-body fw-medium">
-                        {% if category == 'success' %}<i class="bi bi-check-circle me-2"></i>{% endif %}
-                        {{ message }}
+    <!-- HYBRID FLASH NOTIFICATIONS: TOP-CENTER BANNER + CENTER SUCCESS MODAL -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% set req_success_msgs = messages | selectattr('0', 'equalto', 'request_success') | list %}
+            {% set top_banner_msgs = messages | rejectattr('0', 'equalto', 'request_success') | list %}
+
+            {% if top_banner_msgs %}
+            <div class="b42-top-alert-wrap" id="b42TopAlertContainer">
+                {% for category, message in top_banner_msgs %}
+                {% set tone = 'success' if category == 'success' else ('danger' if category in ['error', 'danger'] else ('warning' if category == 'warning' else 'info')) %}
+                <div class="b42-top-banner is-{{ tone }}" role="alert" data-autohide="6500">
+                    <div class="b42-banner-icon">
+                        {% if tone == 'success' %}<i class="bi bi-check-lg"></i>
+                        {% elif tone == 'danger' %}<i class="bi bi-exclamation-octagon-fill"></i>
+                        {% elif tone == 'warning' %}<i class="bi bi-exclamation-triangle-fill"></i>
+                        {% else %}<i class="bi bi-info-circle-fill"></i>{% endif %}
                     </div>
-                    <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
-                  </div>
+                    <div class="flex-grow-1 small lh-sm pt-1">
+                        <div class="fw-bold mb-0.5">
+                            {% if tone == 'success' %}Thao tác thành công
+                            {% elif tone == 'danger' %}Không thể thực hiện
+                            {% elif tone == 'warning' %}Lưu ý
+                            {% else %}Thông báo{% endif %}
+                        </div>
+                        <div class="opacity-75 preserve-newlines">{{ message }}</div>
+                    </div>
+                    <button type="button" class="btn-close ms-1 mt-1 flex-shrink-0" aria-label="Close" onclick="this.closest('.b42-top-banner').remove()"></button>
+                    <div class="b42-banner-progress"></div>
                 </div>
                 {% endfor %}
+            </div>
+            <script>
+                (function() {
+                    document.querySelectorAll('#b42TopAlertContainer .b42-top-banner').forEach(function(el) {
+                        var ms = parseInt(el.getAttribute('data-autohide') || '6500', 10);
+                        var timer = setTimeout(function() { if (el && el.parentNode) el.remove(); }, ms);
+                        el.addEventListener('mouseenter', function() { clearTimeout(timer); });
+                        el.addEventListener('mouseleave', function() {
+                            timer = setTimeout(function() { if (el && el.parentNode) el.remove(); }, 2500);
+                        });
+                    });
+                })();
+            </script>
             {% endif %}
-        {% endwith %}
-    </div>
+
+            {% if req_success_msgs %}
+            <div class="modal fade" id="b42RequestSuccessModal" tabindex="-1" aria-hidden="true">
+                <div class="modal-dialog modal-dialog-centered" style="max-width: 450px;">
+                    <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+                        <div class="modal-body text-center p-4 p-md-5">
+                            <div class="mb-3">
+                                <span class="b42-success-icon-ring">
+                                    <i class="bi bi-check-lg"></i>
+                                </span>
+                            </div>
+                            <h5 class="fw-bold mb-2" style="color: #0F2942;">Gửi yêu cầu thành công!</h5>
+                            <p class="text-muted small mb-3 preserve-newlines" style="line-height: 1.55;">
+                                {{ req_success_msgs[-1][1] }}
+                            </p>
+                            <div class="d-inline-flex align-items-center gap-2 px-3 py-1.5 rounded-pill mb-4 small fw-semibold" style="background-color: #ECFDF5; color: #065F46; border: 1px solid #A7F3D0;">
+                                <i class="bi bi-envelope-check-fill text-success"></i>
+                                <span>Trạng thái: Đã tiếp nhận • Đang chờ duyệt</span>
+                            </div>
+                            <div class="d-grid gap-2 d-sm-flex justify-content-center">
+                                <a href="{{ url_for('my_dashboard') }}" class="btn btn-primary-saas rounded-pill fw-bold px-4 py-2">
+                                    <i class="bi bi-clock-history me-1"></i>Xem Lịch sử của tôi
+                                </a>
+                                <button type="button" class="btn btn-outline-secondary rounded-pill fw-semibold px-4 py-2" data-bs-dismiss="modal">
+                                    Đóng &amp; Gửi đơn khác
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <script>
+                document.addEventListener('DOMContentLoaded', function() {
+                    var modalEl = document.getElementById('b42RequestSuccessModal');
+                    if (modalEl && window.bootstrap) {
+                        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+                    }
+                });
+            </script>
+            {% endif %}
+        {% endif %}
+    {% endwith %}
 
     <!-- MAIN CONTENT -->
     <div class="container my-2 my-md-4 px-2 px-md-3 flex-grow-1">
@@ -752,7 +902,7 @@
                         </div>
                         <div id="b42SpecSummaryText" class="text-dark" style="font-size: 0.76rem; line-height: 1.4;"></div>
                         <div id="b42SpecEditorBox" class="d-none mt-2">
-                            <textarea id="b42SpecInput" class="form-control form-control-sm mb-1" rows="2" style="font-size: 0.76rem;"></textarea>
+                            <textarea id="b42SpecInput" class="form-control form-control-sm mb-1 auto-grow" rows="2" style="font-size: 0.76rem;"></textarea>
                             <div class="d-flex justify-content-end gap-1">
                                 <button type="button" class="btn btn-light btn-sm py-0 px-2" style="font-size: 0.72rem;" onclick="window.B42RoomHub.toggleSpecEditor(false)">Hủy</button>
                                 <button type="button" class="btn btn-primary btn-sm py-0 px-2" style="font-size: 0.72rem;" onclick="window.B42RoomHub.saveSpecSummary()">Lưu cấu hình</button>
@@ -813,7 +963,7 @@
 
                         <div class="mb-2">
                             <label class="form-label mb-1 fw-semibold text-muted" style="font-size: 0.71rem;">5. Ghi chú môn học / yêu cầu chi tiết:</label>
-                            <textarea id="b42PropDesc" class="form-control form-control-sm" rows="2" style="font-size: 0.75rem;" placeholder="VD: Phục vụ môn Xử lý ảnh & Thị giác máy tính vào Học kỳ tới..."></textarea>
+                            <textarea id="b42PropDesc" class="form-control form-control-sm auto-grow" rows="2" style="font-size: 0.75rem;" placeholder="VD: Phục vụ môn Xử lý ảnh & Thị giác máy tính vào Học kỳ tới..."></textarea>
                         </div>
 
                         <div class="d-flex justify-content-end gap-1">
@@ -894,7 +1044,7 @@
 
                     <!-- Ô nhập & Nút Phát -->
                     <div class="d-flex gap-1">
-                        <textarea id="b42BroadcastContent" class="form-control form-control-sm" rows="2" style="font-size: 0.76rem;" placeholder="Nhập thông báo vận hành gửi tới các phòng đã chọn..."></textarea>
+                        <textarea id="b42BroadcastContent" class="form-control form-control-sm auto-grow" rows="2" style="font-size: 0.76rem;" placeholder="Nhập thông báo vận hành gửi tới các phòng đã chọn..."></textarea>
                         <button type="button" class="btn btn-primary btn-sm px-2.5 fw-bold flex-shrink-0 d-flex flex-column justify-content-center align-items-center" style="font-size: 0.74rem; min-width: 96px;" onclick="window.B42RoomHub.sendBroadcast()">
                             <span>PHÁT NGAY &raquo;</span>
                             <small id="b42BroadcastTargetCount" class="fw-normal opacity-75" style="font-size: 0.64rem;">(1 kênh)</small>
@@ -1761,6 +1911,53 @@
                 adminUpdateProposal,
                 toggleAdminComposer
             };
+        })();
+    </script>
+    <style>
+        .preserve-newlines {
+            white-space: pre-line;
+            word-break: break-word;
+        }
+        textarea.auto-grow {
+            resize: vertical;
+            overflow-y: hidden;
+            line-height: 1.45;
+            min-height: 38px;
+        }
+        textarea.form-control-sm.auto-grow {
+            min-height: 31px;
+            padding-top: 0.28rem;
+            padding-bottom: 0.28rem;
+        }
+    </style>
+    <script>
+        (function () {
+            const MAX_H = 320;
+            function resizeTextarea(el) {
+                if (!el) return;
+                el.style.height = 'auto';
+                const nextH = Math.min(el.scrollHeight, MAX_H);
+                el.style.height = nextH + 'px';
+                el.style.overflowY = (el.scrollHeight > MAX_H) ? 'auto' : 'hidden';
+            }
+            function resizeAllAutoGrow(root) {
+                (root || document).querySelectorAll('textarea.auto-grow').forEach(resizeTextarea);
+            }
+            document.addEventListener('input', function (e) {
+                if (e.target && e.target.matches && e.target.matches('textarea.auto-grow')) {
+                    resizeTextarea(e.target);
+                }
+            });
+            document.addEventListener('DOMContentLoaded', function () {
+                resizeAllAutoGrow(document);
+            });
+            document.addEventListener('shown.bs.modal', function (e) {
+                resizeAllAutoGrow(e.target);
+            });
+            document.addEventListener('shown.bs.collapse', function (e) {
+                resizeAllAutoGrow(e.target);
+            });
+            window.resizeAutoGrowTextareas = resizeAllAutoGrow;
         })();
     </script>
 </body>

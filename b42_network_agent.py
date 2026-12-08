@@ -20,10 +20,20 @@ import os
 import platform
 import re
 import subprocess
+import sys
 import time
 import urllib.request
 
-DEFAULT_SERVER_URL = "http://127.0.0.1:5000"
+# Tự động chuyển về đúng thư mục chứa script để luôn nạp được database.py & grandstream_router_monitor.py
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPT_DIR and _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
+try:
+    os.chdir(_SCRIPT_DIR)
+except Exception:
+    pass
+
+DEFAULT_SERVER_URL = "https://b42lab.pythonanywhere.com"
 DEFAULT_AGENT_KEY = "b42lab-secret-2026"
 
 ROOM_TARGETS = {

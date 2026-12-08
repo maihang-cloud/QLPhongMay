@@ -649,10 +649,11 @@ def build_request_notification_email(req_type, record, new_status, admin_note=''
     rows_html = ""
     rows_text = []
     for k, v in detail_rows:
+        v_html = html_lib.escape(str(v)).replace('\n', '<br>')
         rows_html += f"""
         <tr>
-            <td style="padding: 10px 14px; border-bottom: 1px solid #E2E8F0; color: #475569; font-weight: 600; width: 36%; font-size: 14px;">{html_lib.escape(str(k))}</td>
-            <td style="padding: 10px 14px; border-bottom: 1px solid #E2E8F0; color: #0F172A; font-weight: 500; font-size: 14px;">{html_lib.escape(str(v))}</td>
+            <td style="padding: 10px 14px; border-bottom: 1px solid #E2E8F0; color: #475569; font-weight: 600; width: 36%; font-size: 14px; vertical-align: top;">{html_lib.escape(str(k))}</td>
+            <td style="padding: 10px 14px; border-bottom: 1px solid #E2E8F0; color: #0F172A; font-weight: 500; font-size: 14px; line-height: 1.5;">{v_html}</td>
         </tr>
         """
         rows_text.append(f"- {k}: {v}")
@@ -660,13 +661,14 @@ def build_request_notification_email(req_type, record, new_status, admin_note=''
     note_block_html = ""
     note_block_text = ""
     if note_clean:
+        note_html = html_lib.escape(note_clean).replace('\n', '<br>')
         note_block_html = f"""
         <div style="margin-top: 18px; padding: 14px 16px; background-color: #F0FDFA; border-left: 4px solid #0D9488; border-radius: 6px;">
             <div style="font-size: 13px; font-weight: 700; color: #0F766E; text-transform: uppercase; margin-bottom: 4px;">
                 Phản hồi / Ghi chú từ Quản trị viên Phòng máy (QTTB):
             </div>
             <div style="font-size: 14px; color: #134E4A; line-height: 1.5;">
-                {html_lib.escape(note_clean)}
+                {note_html}
             </div>
         </div>
         """
@@ -916,10 +918,11 @@ def build_admin_alert_email(req_type, data, admin_panel_url=''):
         rows_html = ""
         rows_text = []
         for k, v in detail_rows:
+            v_html = html_lib.escape(str(v)).replace('\n', '<br>')
             rows_html += f"""
             <tr>
-                <td style="padding: 10px 14px; border-bottom: 1px solid #E2E8F0; color: #475569; font-weight: 600; width: 36%; font-size: 14px;">{html_lib.escape(str(k))}</td>
-                <td style="padding: 10px 14px; border-bottom: 1px solid #E2E8F0; color: #0F172A; font-weight: 500; font-size: 14px;">{html_lib.escape(str(v))}</td>
+                <td style="padding: 10px 14px; border-bottom: 1px solid #E2E8F0; color: #475569; font-weight: 600; width: 36%; font-size: 14px; vertical-align: top;">{html_lib.escape(str(k))}</td>
+                <td style="padding: 10px 14px; border-bottom: 1px solid #E2E8F0; color: #0F172A; font-weight: 500; font-size: 14px; line-height: 1.5;">{v_html}</td>
             </tr>
             """
             rows_text.append(f"- {k}: {v}")
@@ -1508,7 +1511,7 @@ def submit_issue():
             'description': description,
             'email': user_email
         }, conn=conn)
-        flash(f"Gửi báo cáo sự cố thành công! Bộ phận QTTB đã tiếp nhận và sẽ nhanh chóng xử lý.{email_suffix}", "success")
+        flash(f"Gửi báo cáo sự cố thành công! Bộ phận QTTB đã tiếp nhận và sẽ nhanh chóng xử lý.{email_suffix}", "request_success")
     except Exception as e:
         conn.rollback()
         flash(f"Có lỗi xảy ra: {e}", "error")
@@ -1554,10 +1557,151 @@ def home_page():
     """Hiển thị trang chủ phòng máy."""
     return render_template('home.html')
 
+def check_room_slot_availability(conn, room, dow, req_start, req_end, ref_date, extra_pending=None):
+    """
+    Kiểm tra xung đột lịch phòng máy dùng chung cho cả /booking, /submit_bulk_booking và /check_conflict:
+    - Đối chiếu với TKB chính khóa đang hoạt động trong tuần chứa ref_date (tự động trừ lớp đã kết thúc sớm
+      và trừ lớp đã có đơn Báo vắng được duyệt đúng ngày ref_date).
+    - Đối chiếu với các đơn mượn phòng đang chờ duyệt (Pending / Processing) trùng ngày/tuần và giỏ hàng extra_pending.
+    """
+    if dow is None or req_start is None or req_end is None:
+        return {
+            'is_free': False,
+            'assigned_room': None,
+            'free_rooms': [],
+            'conflict_detail': 'Thiếu thông tin Thứ hoặc Tiết học.',
+            'message': '⚠️ Vui lòng chọn đầy đủ Thứ, Tiết bắt đầu và Tiết kết thúc!'
+        }
+    if req_start >= req_end or req_start < 1 or req_end > 10:
+        return {
+            'is_free': False,
+            'assigned_room': None,
+            'free_rooms': [],
+            'conflict_detail': 'Khung tiết không hợp lệ.',
+            'message': '⚠️ Tiết học phải nằm trong khoảng 1 đến 10 và Tiết bắt đầu phải nhỏ hơn Tiết kết thúc!'
+        }
+
+    ref_date = ref_date or get_vn_today()
+    # Tính đúng ngày diễn ra của Thứ (dow: 2..7) trong tuần chứa ref_date để so khớp Báo vắng đã duyệt
+    monday_of_ref = ref_date - datetime.timedelta(days=ref_date.weekday())
+    target_date = monday_of_ref + datetime.timedelta(days=max(0, int(dow) - 2))
+
+    approved_cancels = conn.execute(
+        "SELECT * FROM cancellations WHERE status = 'Approved' AND cancel_date = ?",
+        (target_date.strftime('%Y-%m-%d'),)
+    ).fetchall()
+
+    schedules_confirmed = conn.execute(
+        '''SELECT room, day_of_week, start_period, end_period, subject_name, class_code,
+                  study_period, num_weeks, is_ended_early, ended_early_date
+           FROM schedules
+           WHERE day_of_week = ? AND COALESCE(is_ended_early, 0) = 0''',
+        (int(dow),)
+    ).fetchall()
+
+    busy_entries = []
+    for s in schedules_confirmed:
+        enriched = enrich_schedule_row(s, ref_date=target_date)
+        if not enriched['door_open']:
+            continue
+        # Nếu đúng ngày target_date lớp này đã duyệt báo vắng -> phòng được giải phóng (không tính trùng)
+        if find_approved_cancellation_for_schedule(enriched, target_date, approved_cancels):
+            continue
+        busy_entries.append({
+            'room': str(s['room']).strip(),
+            'start_period': float(s['start_period']),
+            'end_period': float(s['end_period']),
+            'label': f"Lịch TKB: {s['subject_name'] or 'Đã có lớp'} (Tiết {float(s['start_period']):g}-{float(s['end_period']):g})"
+        })
+
+    schedules_pending = conn.execute(
+        """SELECT room, day_of_week, start_period, end_period, subject_name, purpose, study_period
+           FROM booking_requests
+           WHERE day_of_week = ? AND status IN ('Pending', 'Processing')""",
+        (int(dow),)
+    ).fetchall()
+    for p in schedules_pending:
+        if is_pending_request_active_on_date(p, target_date):
+            busy_entries.append({
+                'room': str(p['room']).strip(),
+                'start_period': float(p['start_period']),
+                'end_period': float(p['end_period']),
+                'label': f"Đơn chờ duyệt: {p['subject_name'] or p['purpose'] or 'Mượn phòng'} (Tiết {float(p['start_period']):g}-{float(p['end_period']):g})"
+            })
+
+    if extra_pending:
+        for ex in extra_pending:
+            if int(ex.get('day_of_week') or 0) == int(dow) and is_pending_request_active_on_date(ex, target_date):
+                busy_entries.append({
+                    'room': str(ex.get('room') or '').strip(),
+                    'start_period': float(ex['start_period']),
+                    'end_period': float(ex['end_period']),
+                    'label': f"Môn vừa thêm trong giỏ (Tiết {float(ex['start_period']):g}-{float(ex['end_period']):g})"
+                })
+
+    free_rooms = []
+    room_conflicts = {}
+    for r in ROOMS_LIST:
+        conflict_lbl = None
+        for b in busy_entries:
+            if b['room'] == r and req_start < b['end_period'] and req_end > b['start_period']:
+                conflict_lbl = b['label']
+                break
+        if conflict_lbl is None:
+            free_rooms.append(r)
+        else:
+            room_conflicts[r] = conflict_lbl
+
+    day_str = f"Thứ {dow}" if int(dow) <= 7 else "Chủ Nhật"
+    period_str = f"Tiết {req_start:g}-{req_end:g}"
+    date_disp = target_date.strftime('%d/%m/%Y')
+    req_room = (room or 'Any').strip()
+
+    if req_room == 'Any':
+        if free_rooms:
+            return {
+                'is_free': True,
+                'assigned_room': free_rooms[0],
+                'free_rooms': free_rooms,
+                'conflict_detail': '',
+                'message': f"Còn phòng trống: P.{free_rooms[0]}"
+            }
+        return {
+            'is_free': False,
+            'assigned_room': None,
+            'free_rooms': [],
+            'conflict_detail': f'Tất cả 8 phòng đều đã kín lịch ({day_str}, {period_str}).',
+            'message': f"⚠️ Không thể gửi yêu cầu: {day_str} ngày {date_disp} ({period_str}) hiện tất cả 8 phòng máy đều đã kín lịch! Vui lòng chọn khung tiết hoặc ngày khác."
+        }
+
+    if req_room in free_rooms:
+        return {
+            'is_free': True,
+            'assigned_room': req_room,
+            'free_rooms': free_rooms,
+            'conflict_detail': '',
+            'message': f"Phòng P.{req_room} còn trống."
+        }
+
+    c_reason = room_conflicts.get(req_room, 'Đã kín lịch')
+    suggest = (
+        f" Gợi ý phòng còn trống cùng khung giờ: {', '.join('P.' + r for r in free_rooms)}."
+        if free_rooms else
+        " Hiện cả 8 phòng đều đã kín khung giờ này, vui lòng chọn ngày/tiết khác."
+    )
+    return {
+        'is_free': False,
+        'assigned_room': None,
+        'free_rooms': free_rooms,
+        'conflict_detail': c_reason,
+        'message': f"⚠️ Phòng P.{req_room} bị trùng lịch vào {day_str} ngày {date_disp} ({period_str}) — {c_reason}.{suggest}"
+    }
+
+
 @app.route('/booking', methods=['POST'])
 @login_required
 def submit_booking():
-    """Xử lý data khi User gửi form mượn phòng."""
+    """Xử lý data khi User gửi form mượn phòng (có kiểm tra xung đột phòng 2 lớp)."""
     user_email = get_current_user_email()
     cfg = get_booking_status_config()
     is_admin = (get_user_admin_role(user_email) in ('super_admin', 'contributor'))
@@ -1571,7 +1715,7 @@ def submit_booking():
         return redirect(url_for('booking_page'))
 
     requester_name = request.form.get('requester_name') or get_current_user_name()
-    room = request.form.get('room')
+    room = (request.form.get('room') or 'Any').strip()
     day_of_week = int(request.form.get('day_of_week')) if request.form.get('day_of_week') else None
     start_period = float(request.form.get('start_period')) if request.form.get('start_period') else None
     end_period = float(request.form.get('end_period')) if request.form.get('end_period') else None
@@ -1583,16 +1727,29 @@ def submit_booking():
     study_period = request.form.get('study_period') or request.form.get('study_date') or ''
     software_required = request.form.get('software_required')
     
-    # Bug #9: Validate tiết bắt đầu và kết thúc
-    if start_period is not None and end_period is not None:
-        if start_period >= end_period:
-            flash("Tiết bắt đầu phải nhỏ hơn tiết kết thúc!", "danger")
-            return redirect(url_for('booking_page'))
-        if start_period < 1 or end_period > 10:
-            flash("Tiết phải nằm trong khoảng từ 1 đến 10!", "danger")
-            return redirect(url_for('booking_page'))
+    # Validate tiết bắt đầu và kết thúc
+    if start_period is None or end_period is None or day_of_week is None:
+        flash("⚠️ Vui lòng chọn đầy đủ Thứ, Tiết bắt đầu và Tiết kết thúc!", "danger")
+        return redirect(url_for('booking_page'))
+    if start_period >= end_period:
+        flash("Tiết bắt đầu phải nhỏ hơn tiết kết thúc!", "danger")
+        return redirect(url_for('booking_page'))
+    if start_period < 1 or end_period > 10:
+        flash("Tiết phải nằm trong khoảng từ 1 đến 10!", "danger")
+        return redirect(url_for('booking_page'))
 
+    req_ref_date = parse_study_period_date(study_period) or get_vn_today()
     conn = get_db_connection()
+
+    # Kiểm tra xung đột lịch học & đơn chờ duyệt trước khi lưu (Chặn tuyệt đối gửi đơn trùng lịch)
+    avail = check_room_slot_availability(conn, room, day_of_week, start_period, end_period, ref_date=req_ref_date)
+    if not avail['is_free']:
+        conn.close()
+        flash(avail['message'], "danger")
+        return redirect(url_for('booking_page'))
+    if room == 'Any' and avail['assigned_room']:
+        room = avail['assigned_room']
+
     conn.execute('''
         INSERT INTO booking_requests (requester_name, room, day_of_week, start_period, end_period, purpose, subject_code, class_code, subject_name, department, study_period, software_required, status, email, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Processing', ?, ?)
@@ -1631,7 +1788,7 @@ def submit_booking():
     }, conn=conn)
     conn.close()
     
-    flash(f"Gửi yêu cầu mượn phòng thành công! Hệ thống đã tiếp nhận yêu cầu.{email_suffix}", "success")
+    flash(f"Gửi yêu cầu mượn phòng thành công! Hệ thống đã tiếp nhận yêu cầu.{email_suffix}", "request_success")
     return redirect(url_for('booking_page'))
 
 def is_pending_request_active_on_date(pending_row, ref_date):
@@ -1675,16 +1832,10 @@ def submit_bulk_booking():
     conn = get_db_connection()
     
     # 1. KIỂM TRA TRÙNG LỊCH VÀ TỰ ĐỘNG SẮP XẾP PHÒNG THEO ĐÚNG NGÀY/GIAI ĐOẠN CỦA TỪNG MÔN
-    schedules_db = conn.execute(
-        'SELECT room, day_of_week, start_period, end_period, study_period, num_weeks, is_ended_early, ended_early_date FROM schedules WHERE COALESCE(is_ended_early, 0) = 0'
-    ).fetchall()
-    pending_db = conn.execute(
-        "SELECT room, day_of_week, start_period, end_period, study_period FROM booking_requests WHERE status IN ('Pending', 'Processing')"
-    ).fetchall()
     cart_assigned = []
-    
+
     for item in data:
-        room = item.get('room')
+        room = (item.get('room') or 'Any').strip()
         try:
             dow = int(item.get('day_of_week'))
             req_start = float(item.get('start_period'))
@@ -1695,49 +1846,21 @@ def submit_bulk_booking():
 
         raw_item_date = item.get('study_period') or item.get('study_date') or ''
         item_ref_date = parse_study_period_date(raw_item_date) or get_vn_today()
-
-        active_for_item = [
-            dict(s) for s in schedules_db
-            if enrich_schedule_row(s, ref_date=item_ref_date)['door_open']
-        ]
-        pending_for_item = [
-            dict(p) for p in pending_db
-            if is_pending_request_active_on_date(p, item_ref_date)
-        ]
-        cart_for_item = [
-            c for c in cart_assigned
-            if is_pending_request_active_on_date(c, item_ref_date)
-        ]
-        schedules = active_for_item + pending_for_item + cart_for_item
-            
         subject_name = item.get('subject_name', 'Môn học')
-        rooms_to_check = [room] if room != 'Any' else ROOMS_LIST
-        is_free_in_some_room = False
-        assigned_room = None
-        
-        for r in rooms_to_check:
-            overlap = False
-            for s in schedules:
-                if s['room'] == r and s['day_of_week'] == dow:
-                    s_start = float(s['start_period'])
-                    s_end = float(s['end_period'])
-                    if req_start < s_end and req_end > s_start:
-                        overlap = True
-                        break
-            if not overlap:
-                is_free_in_some_room = True
-                assigned_room = r
-                break
-                
-        if not is_free_in_some_room:
+
+        avail = check_room_slot_availability(
+            conn, room, dow, req_start, req_end,
+            ref_date=item_ref_date, extra_pending=cart_assigned
+        )
+        if not avail['is_free']:
             conn.close()
-            error_msg = f"Môn '{subject_name}': Ca này đã được sử dụng (kể cả khi tìm phòng tự động), vui lòng chọn lịch khác."
+            error_msg = f"Môn '{subject_name}': {avail['message']}"
             return jsonify({'success': False, 'message': error_msg}), 200
-            
+
         # Gán phòng tự động nếu chọn 'Any'
-        if room == 'Any':
-            item['room'] = assigned_room
-            
+        if room == 'Any' and avail['assigned_room']:
+            item['room'] = avail['assigned_room']
+
         # Thêm ca này vào danh sách cart_assigned để môn tiếp theo trong giỏ hàng không được xếp đè vào đây
         cart_assigned.append({
             'room': item['room'],
@@ -1805,62 +1928,32 @@ def submit_bulk_booking():
     finally:
         conn.close()
     
-    flash(f"Gửi danh sách yêu cầu mượn phòng thành công! Hệ thống đã tiếp nhận yêu cầu.{email_suffix}", "success")
+    flash(f"Gửi danh sách yêu cầu mượn phòng thành công! Hệ thống đã tiếp nhận yêu cầu.{email_suffix}", "request_success")
     return jsonify({'success': True, 'redirect_url': url_for('booking_page')})
 
 @app.route('/check_conflict', methods=['POST'])
 def check_conflict():
-    data = request.get_json()
-    room = data.get('room')
+    data = request.get_json(silent=True) or {}
+    room = (data.get('room') or 'Any').strip()
     try:
         dow = int(data.get('day_of_week'))
         req_start = float(data.get('start_period'))
         req_end = float(data.get('end_period'))
     except (ValueError, TypeError):
-        return jsonify({'is_free': False})
+        return jsonify({
+            'is_free': False,
+            'assigned_room': None,
+            'free_rooms': [],
+            'message': '⚠️ Vui lòng chọn đầy đủ Thứ, Tiết bắt đầu và Tiết kết thúc hợp lệ!'
+        })
 
     raw_req_date = data.get('study_period') or data.get('study_date') or ''
     req_ref_date = parse_study_period_date(raw_req_date) or get_vn_today()
-        
+
     conn = get_db_connection()
-    # Kiểm tra cả lịch đã duyệt (đang còn hiệu lực trong tuần của req_ref_date) và yêu cầu đang chờ duyệt
-    schedules_confirmed = conn.execute(
-        'SELECT room, day_of_week, start_period, end_period, study_period, num_weeks, is_ended_early, ended_early_date FROM schedules WHERE day_of_week = ? AND COALESCE(is_ended_early, 0) = 0', (dow,)
-    ).fetchall()
-    active_confirmed = [
-        s for s in schedules_confirmed
-        if enrich_schedule_row(s, ref_date=req_ref_date)['door_open']
-    ]
-    schedules_pending = conn.execute(
-        "SELECT room, day_of_week, start_period, end_period, study_period FROM booking_requests WHERE day_of_week = ? AND status IN ('Pending', 'Processing')",
-        (dow,)
-    ).fetchall()
-    active_pending = [
-        p for p in schedules_pending
-        if is_pending_request_active_on_date(p, req_ref_date)
-    ]
-    schedules = list(active_confirmed) + list(active_pending)
+    avail = check_room_slot_availability(conn, room, dow, req_start, req_end, ref_date=req_ref_date)
     conn.close()
-    
-    rooms_to_check = [room] if room != 'Any' else ROOMS_LIST
-    
-    is_free_in_some_room = False
-    assigned_room = None
-    for r in rooms_to_check:
-        overlap = False
-        for s in schedules:
-            if s['room'] == r:
-                s_start = float(s['start_period'])
-                s_end = float(s['end_period'])
-                if req_start < s_end and req_end > s_start:
-                    overlap = True
-                    break
-        if not overlap:
-            is_free_in_some_room = True
-            assigned_room = r
-            break
-            
-    return jsonify({'is_free': is_free_in_some_room, 'assigned_room': assigned_room})
+    return jsonify(avail)
 
 @app.route('/thong-bao-nghi')
 @login_required
@@ -1916,7 +2009,7 @@ def submit_cancellation():
     }, conn=conn)
     conn.close()
     
-    flash(f"Gửi thông báo nghỉ thành công! Hệ thống đã tiếp nhận và chuyển thông tin tới Phòng QTTB.{email_suffix}", "success")
+    flash(f"Gửi thông báo nghỉ thành công! Hệ thống đã tiếp nhận và chuyển thông tin tới Phòng QTTB.{email_suffix}", "request_success")
     return redirect(url_for('cancellation_page'))
 
 # ==========================================
@@ -2456,6 +2549,67 @@ def admin_panel():
     blocked_emails = [row['email'].strip().lower() for row in blocked_users if row['email']]
     admin_permissions = get_admin_permissions_list(conn=conn)
 
+    # Quản lý Kho & Tuổi thọ Thiết bị (2 phần: Đang dùng tại phòng & Kho thiết bị dự phòng)
+    raw_assets = conn.execute("SELECT * FROM equipment_assets ORDER BY mode ASC, room ASC, category ASC, id DESC").fetchall()
+    in_use_assets = []
+    spare_assets = []
+    expiring_count = 0
+    low_stock_count = 0
+    for a in raw_assets:
+        item = dict(a)
+        qty = max(0, int(item.get('quantity') or 0))
+        min_st = max(0, int(item.get('min_stock') or 0))
+        life_yrs = max(0.5, float(item.get('lifespan_years') or 5.0))
+        p_dt = parse_study_period_date(item.get('purchase_date') or '')
+        if p_dt:
+            age_days = max(0, (today - p_dt).days)
+            age_yrs = round(age_days / 365.25, 1)
+            rem_yrs = round(life_yrs - age_yrs, 1)
+            life_pct = min(100, int(round((age_yrs / life_yrs) * 100)))
+            if rem_yrs <= 0:
+                life_status = 'expired'
+            elif life_pct >= 80 or rem_yrs <= 0.5:
+                life_status = 'expiring'
+            else:
+                life_status = 'ok'
+        else:
+            age_yrs = None
+            rem_yrs = None
+            life_pct = 0
+            life_status = 'unknown'
+
+        item['quantity'] = qty
+        item['min_stock'] = min_st
+        item['lifespan_years'] = life_yrs
+        item['age_years'] = age_yrs
+        item['remaining_years'] = rem_yrs
+        item['life_pct'] = life_pct
+        item['life_status'] = life_status
+
+        if item.get('mode') == 'spare':
+            if qty == 0:
+                item['stock_status'] = 'out'
+                low_stock_count += 1
+            elif qty <= min_st:
+                item['stock_status'] = 'low'
+                low_stock_count += 1
+            else:
+                item['stock_status'] = 'ok'
+            spare_assets.append(item)
+        else:
+            if life_status in ('expired', 'expiring'):
+                expiring_count += 1
+            in_use_assets.append(item)
+
+    equipment_data = {
+        'in_use': in_use_assets,
+        'spare': spare_assets,
+        'in_use_total_qty': sum(x['quantity'] for x in in_use_assets),
+        'spare_total_qty': sum(x['quantity'] for x in spare_assets),
+        'expiring_count': expiring_count,
+        'low_stock_count': low_stock_count,
+    }
+
     conn.close()
     return render_template(
         'admin_panel.html',
@@ -2488,8 +2642,160 @@ def admin_panel():
         verified_users=verified_users,
         blocked_users=blocked_users,
         blocked_emails=blocked_emails,
-        admin_permissions=admin_permissions
+        admin_permissions=admin_permissions,
+        equipment_data=equipment_data
     )
+
+
+@app.route('/admin/equipment/add', methods=['POST'])
+@admin_required
+def admin_add_equipment():
+    """Thêm mới thiết bị đang dùng tại phòng hoặc nhập kho thiết bị dự phòng."""
+    mode = (request.form.get('mode') or 'in_use').strip()
+    if mode not in ('in_use', 'spare'):
+        mode = 'in_use'
+    category = (request.form.get('category') or 'Router').strip()
+    name = (request.form.get('name') or '').strip()
+    serial_code = (request.form.get('serial_code') or '').strip()
+    room = (request.form.get('room') or ('Kho QTTB' if mode == 'spare' else '5.1')).strip()
+    try:
+        quantity = max(0, int(request.form.get('quantity') or 1))
+    except (ValueError, TypeError):
+        quantity = 1
+    try:
+        min_stock = max(0, int(request.form.get('min_stock') or 2))
+    except (ValueError, TypeError):
+        min_stock = 2
+    purchase_date = (request.form.get('purchase_date') or '').strip()
+    try:
+        lifespan_years = max(0.5, float(request.form.get('lifespan_years') or 5.0))
+    except (ValueError, TypeError):
+        lifespan_years = 5.0
+    status = (request.form.get('status') or 'good').strip()
+    if status not in ('good', 'maintenance', 'broken'):
+        status = 'good'
+    notes = (request.form.get('notes') or '').strip()
+
+    if not name:
+        flash("⚠️ Vui lòng nhập Tên / Model thiết bị!", "warning")
+        return redirect(url_for('admin_panel', tab='equipment'))
+
+    conn = get_db_connection()
+    conn.execute('''
+        INSERT INTO equipment_assets (
+            mode, category, name, serial_code, room, quantity, min_stock,
+            purchase_date, lifespan_years, status, notes, updated_by, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ''', (
+        mode, category, name, serial_code, room, quantity, min_stock,
+        purchase_date, lifespan_years, status, notes,
+        get_current_user_email() or 'Admin', get_vn_now_str('%H:%M %d/%m/%Y')
+    ))
+    conn.commit()
+    conn.close()
+    label = "kho thiết bị dự phòng" if mode == 'spare' else f"danh sách thiết bị đang dùng ({room})"
+    flash(f"✅ Đã thêm '{name}' (SL: {quantity}) vào {label}!", "success")
+    return redirect(url_for('admin_panel', tab='equipment', eq_view=mode))
+
+
+@app.route('/admin/equipment/<int:asset_id>/adjust-stock', methods=['POST'])
+@admin_required
+def admin_adjust_equipment_stock(asset_id):
+    """Nhập thêm (+) hoặc Xuất kho (-) nhanh số lượng thiết bị dự phòng."""
+    action = (request.form.get('action') or 'in').strip().lower()
+    try:
+        delta = max(1, int(request.form.get('delta') or 1))
+    except (ValueError, TypeError):
+        delta = 1
+    note_extra = (request.form.get('note') or '').strip()
+
+    conn = get_db_connection()
+    row = conn.execute("SELECT * FROM equipment_assets WHERE id = ?", (asset_id,)).fetchone()
+    if not row:
+        conn.close()
+        flash("⚠️ Không tìm thấy thiết bị!", "danger")
+        return redirect(url_for('admin_panel', tab='equipment', eq_view='spare'))
+
+    cur_qty = int(row['quantity'] or 0)
+    if action == 'out':
+        new_qty = max(0, cur_qty - delta)
+        verb = f"Xuất kho -{delta}"
+    else:
+        new_qty = cur_qty + delta
+        verb = f"Nhập kho +{delta}"
+
+    now_s = get_vn_now_str('%H:%M %d/%m/%Y')
+    old_notes = (row['notes'] or '').strip()
+    log_entry = f"[{now_s}] {verb}" + (f" ({note_extra})" if note_extra else "")
+    new_notes = f"{log_entry} | {old_notes}"[:400] if old_notes else log_entry
+
+    conn.execute('''
+        UPDATE equipment_assets
+        SET quantity = ?, notes = ?, updated_by = ?, updated_at = ?
+        WHERE id = ?
+    ''', (new_qty, new_notes, get_current_user_email() or 'Admin', now_s, asset_id))
+    conn.commit()
+    conn.close()
+
+    min_st = int(row['min_stock'] or 0)
+    if new_qty == 0:
+        flash(f"🔴 {verb} '{row['name']}': ĐÃ HẾT KHO (Tồn: 0)! Vui lòng lên kế hoạch nhập bổ sung.", "danger")
+    elif new_qty <= min_st:
+        flash(f"🟠 {verb} '{row['name']}': Tồn kho còn {new_qty} (≤ ngưỡng {min_st} — Sắp hết kho!).", "warning")
+    else:
+        flash(f"✅ {verb} '{row['name']}' thành công! Tồn kho hiện tại: {new_qty}.", "success")
+    return redirect(url_for('admin_panel', tab='equipment', eq_view='spare'))
+
+
+@app.route('/admin/equipment/<int:asset_id>/update', methods=['POST'])
+@admin_required
+def admin_update_equipment(asset_id):
+    """Cập nhật thông tin / tình trạng / tuổi thọ thiết bị."""
+    status = (request.form.get('status') or 'good').strip()
+    if status not in ('good', 'maintenance', 'broken'):
+        status = 'good'
+    room = (request.form.get('room') or '').strip()
+    notes = (request.form.get('notes') or '').strip()
+    try:
+        quantity = max(0, int(request.form.get('quantity') or 1))
+    except (ValueError, TypeError):
+        quantity = 1
+    try:
+        min_stock = max(0, int(request.form.get('min_stock') or 2))
+    except (ValueError, TypeError):
+        min_stock = 2
+
+    conn = get_db_connection()
+    row = conn.execute("SELECT mode, name FROM equipment_assets WHERE id = ?", (asset_id,)).fetchone()
+    if row:
+        conn.execute('''
+            UPDATE equipment_assets
+            SET room = COALESCE(NULLIF(?, ''), room),
+                quantity = ?, min_stock = ?, status = ?, notes = ?,
+                updated_by = ?, updated_at = ?
+            WHERE id = ?
+        ''', (room, quantity, min_stock, status, notes, get_current_user_email() or 'Admin', get_vn_now_str('%H:%M %d/%m/%Y'), asset_id))
+        conn.commit()
+        eq_view = row['mode']
+        flash(f"✅ Đã cập nhật thiết bị '{row['name']}'!", "success")
+    else:
+        eq_view = 'in_use'
+    conn.close()
+    return redirect(url_for('admin_panel', tab='equipment', eq_view=eq_view))
+
+
+@app.route('/admin/equipment/<int:asset_id>/delete', methods=['POST'])
+@admin_required
+def admin_delete_equipment(asset_id):
+    """Xóa thiết bị khỏi danh sách theo dõi."""
+    conn = get_db_connection()
+    row = conn.execute("SELECT mode, name FROM equipment_assets WHERE id = ?", (asset_id,)).fetchone()
+    eq_view = row['mode'] if row else 'in_use'
+    conn.execute("DELETE FROM equipment_assets WHERE id = ?", (asset_id,))
+    conn.commit()
+    conn.close()
+    flash(f"🗑️ Đã xóa thiết bị '{row['name'] if row else asset_id}'.", "info")
+    return redirect(url_for('admin_panel', tab='equipment', eq_view=eq_view))
 
 @app.route('/api/network-heartbeat', methods=['POST'])
 def api_network_heartbeat():

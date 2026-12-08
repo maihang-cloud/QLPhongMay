@@ -465,6 +465,26 @@ def init_db():
         UPDATE admin_permissions SET role = 'super_admin' WHERE LOWER(email) = 'mlhang@hcmus.edu.vn'
     ''')
 
+    # 14. Bảng Quản lý Kho & Tuổi thọ Thiết bị Phòng máy (Thiết bị đang dùng & Kho dự phòng)
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS equipment_assets (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            mode TEXT NOT NULL DEFAULT 'in_use',
+            category TEXT NOT NULL DEFAULT 'Router',
+            name TEXT NOT NULL,
+            serial_code TEXT DEFAULT '',
+            room TEXT DEFAULT 'Kho QTTB',
+            quantity INTEGER NOT NULL DEFAULT 1,
+            min_stock INTEGER NOT NULL DEFAULT 2,
+            purchase_date TEXT DEFAULT '',
+            lifespan_years REAL NOT NULL DEFAULT 5.0,
+            status TEXT NOT NULL DEFAULT 'good',
+            notes TEXT DEFAULT '',
+            updated_by TEXT DEFAULT 'Admin',
+            updated_at TEXT DEFAULT ''
+        )
+    ''')
+
     # Khởi tạo cấu hình mặc định cho B42Lab NetAgent & IP Router 8 phòng máy
     ak_row = cursor.execute("SELECT value FROM system_settings WHERE key = 'netagent_key'").fetchone()
     if not ak_row or not ak_row['value']:

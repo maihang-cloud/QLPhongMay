@@ -314,6 +314,7 @@ def get_live_room_session_summary(conn, room, now_dt=None):
     if row:
         d = dict(row)
         subj = (d.get('subject_name') or '').strip()
+        cls_code = (d.get('class_code') or '').strip()
         dept = (d.get('department') or '').strip()
         act_m = int(d.get('active_minutes') or 0)
         ca_lbl = _build_live_ca_lbl(subj, d.get('ca_start_cfg'), d.get('ca_end_cfg'))
@@ -321,18 +322,20 @@ def get_live_room_session_summary(conn, room, now_dt=None):
             'ca_slot': ca_slot,
             'ca_label': ca_lbl,
             'subject_name': subj,
+            'class_code': cls_code,
             'department': dept,
             'first_online_at': d.get('first_online_at') or '',
             'active_minutes': act_m,
             'active_duration_str': format_duration_vn(act_m),
         }
 
-    subj, _, dept = resolve_room_ca_schedule(conn, room, dow, ca_slot, now_dt.date())
+    subj, cls_code, dept = resolve_room_ca_schedule(conn, room, dow, ca_slot, now_dt.date())
     ca_lbl = _build_live_ca_lbl(subj, ca_start, ca_end)
     return {
         'ca_slot': ca_slot,
         'ca_label': ca_lbl,
         'subject_name': subj,
+        'class_code': cls_code,
         'department': dept,
         'first_online_at': '',
         'active_minutes': 0,

@@ -771,9 +771,9 @@ def _try_ssh_airpro(room, target_ip, ssh_port=22, username='admin', password='',
             if mac_str in seen_macs or ip_str.endswith('.1'):
                 continue
             seen_macs.add(mac_str)
-            # Chỉ tính đang online khi trạng thái ARP thực sự hoạt động (reachable/delay/probe);
-            # loại bỏ trạng thái 'stale' để không đếm nhầm máy đã tắt từ ca trước.
-            is_active_arp = (lan_up > 0 and state_str in ('reachable', 'delay', 'probe'))
+            # Trên AirPro (Linux ARP), PC đang bật làm bài offline (không ra Internet > 30s) chuyển sang 'stale';
+            # do đó khi cổng LAN phòng đang UP (lan_up > 0), tính cả 'stale' là PC đang bật sử dụng.
+            is_active_arp = (lan_up > 0 and state_str in ('reachable', 'delay', 'probe', 'stale'))
             last_oct = ip_str.split('.')[-1]
             is_pc, cat_lbl = classify_lab_pc_device(mac_str, f"PC-{room.replace('.', '')}-.{last_oct}", pc_mac_ouis)
             arp_src = (

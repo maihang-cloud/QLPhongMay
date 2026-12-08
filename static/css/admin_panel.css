@@ -622,3 +622,372 @@
         padding: 1px 6px;
         border-radius: 4px;
     }
+
+
+/* =========================================================================
+   NÚT CHUYỂN SÁNG / TỐI & BẢNG TKB + SỬ DỤNG PC REALTIME
+   ========================================================================= */
+.admin-theme-toggle {
+    display: inline-flex;
+    align-items: center;
+    background: #F1F5F9;
+    border: 1px solid #CBD5E1;
+    border-radius: 999px;
+    padding: 3px;
+    gap: 2px;
+    cursor: pointer;
+    user-select: none;
+}
+.admin-theme-toggle .theme-opt {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: #475569;
+    border: none;
+    background: transparent;
+    transition: all 0.18s ease;
+}
+.admin-theme-toggle .theme-opt.active {
+    background: #0F2942;
+    color: #FFFFFF;
+    box-shadow: 0 1px 4px rgba(15, 41, 66, 0.25);
+}
+
+.live-tkb-pc-card {
+    margin-top: 14px;
+    border-radius: 12px;
+    border: 1px solid #E2E8F0;
+    background: #FFFFFF;
+    overflow: hidden;
+}
+.live-tkb-pc-card .live-tkb-header {
+    padding: 10px 14px;
+    background: #F8FAFC;
+    border-bottom: 1px solid #E2E8F0;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+}
+.live-tkb-pc-table {
+    width: 100%;
+    margin: 0;
+    font-size: 0.82rem;
+    border-collapse: collapse;
+}
+.live-tkb-pc-table thead th {
+    background: #F1F5F9;
+    color: #334155;
+    font-weight: 700;
+    font-size: 0.76rem;
+    padding: 9px 12px;
+    border-bottom: 1px solid #E2E8F0;
+    white-space: nowrap;
+}
+.live-tkb-pc-table tbody td {
+    padding: 9px 12px;
+    border-bottom: 1px solid #F1F5F9;
+    vertical-align: middle;
+}
+.live-tkb-pc-table tbody tr {
+    cursor: pointer;
+    transition: background-color 0.14s ease;
+}
+.live-tkb-pc-table tbody tr:hover {
+    background-color: #F8FAFC;
+}
+.live-tkb-pc-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+/* =========================================================================
+   PHƯƠNG ÁN 2: CARBON GRAPHITE DARK MODE (GITHUB DARK PALETTE)
+   #0D1117 (Bg) | #161B22 (Card) | #21262D (Elevated) | #30363D (Border)
+   #E6EDF3 (Text) | #8B949E (Muted) | #2F81F7 (Blue) | #2DD4BF (Teal)
+   ========================================================================= */
+body.admin-dark-mode {
+    background-color: #0D1117 !important;
+    color: #E6EDF3 !important;
+}
+body.admin-dark-mode main,
+body.admin-dark-mode .container,
+body.admin-dark-mode .container-fluid {
+    color: #E6EDF3;
+}
+body.admin-dark-mode .admin-header-bar,
+body.admin-dark-mode .dash-section-card,
+body.admin-dark-mode .kpi-card,
+body.admin-dark-mode .card,
+body.admin-dark-mode .modal-content,
+body.admin-dark-mode .live-tkb-pc-card,
+body.admin-dark-mode .list-group-item,
+body.admin-dark-mode .dropdown-menu {
+    background-color: #161B22 !important;
+    border-color: #30363D !important;
+    color: #E6EDF3 !important;
+}
+body.admin-dark-mode .card-header,
+body.admin-dark-mode .card-footer,
+body.admin-dark-mode .modal-header,
+body.admin-dark-mode .modal-footer,
+body.admin-dark-mode .live-tkb-pc-card .live-tkb-header {
+    background-color: #21262D !important;
+    border-color: #30363D !important;
+    color: #E6EDF3 !important;
+}
+body.admin-dark-mode .bg-white,
+body.admin-dark-mode .bg-light {
+    background-color: #161B22 !important;
+    color: #E6EDF3 !important;
+}
+body.admin-dark-mode .border,
+body.admin-dark-mode .border-top,
+body.admin-dark-mode .border-bottom,
+body.admin-dark-mode .border-start,
+body.admin-dark-mode .border-end {
+    border-color: #30363D !important;
+}
+body.admin-dark-mode .text-dark,
+body.admin-dark-mode h1, body.admin-dark-mode h2, body.admin-dark-mode h3,
+body.admin-dark-mode h4, body.admin-dark-mode h5, body.admin-dark-mode h6,
+body.admin-dark-mode strong {
+    color: #E6EDF3 !important;
+}
+body.admin-dark-mode .text-muted,
+body.admin-dark-mode .text-secondary,
+body.admin-dark-mode .form-text {
+    color: #8B949E !important;
+}
+body.admin-dark-mode .text-primary {
+    color: #58A6FF !important;
+}
+body.admin-dark-mode .text-teal {
+    color: #2DD4BF !important;
+}
+
+/* Toggle Switch Dark */
+body.admin-dark-mode .admin-theme-toggle {
+    background: #21262D;
+    border-color: #30363D;
+}
+body.admin-dark-mode .admin-theme-toggle .theme-opt {
+    color: #8B949E;
+}
+body.admin-dark-mode .admin-theme-toggle .theme-opt.active {
+    background: #2F81F7;
+    color: #FFFFFF;
+}
+
+/* Admin Tabs Grid Dark */
+body.admin-dark-mode #adminTabs.admin-grid-nav {
+    background: #161B22 !important;
+    border-color: #30363D !important;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+body.admin-dark-mode #adminTabs.admin-grid-nav .nav-link {
+    background-color: #0D1117 !important;
+    border-color: #30363D !important;
+    color: #C9D1D9 !important;
+}
+body.admin-dark-mode #adminTabs.admin-grid-nav .nav-link:hover {
+    background-color: #21262D !important;
+    border-color: #58A6FF !important;
+    color: #FFFFFF !important;
+}
+body.admin-dark-mode #adminTabs.admin-grid-nav .nav-link.active {
+    background: linear-gradient(135deg, #1F6FEB 0%, #2F81F7 100%) !important;
+    border-color: #58A6FF !important;
+    color: #FFFFFF !important;
+    box-shadow: 0 0 0 1px rgba(88, 166, 255, 0.4), 0 4px 12px rgba(47, 129, 247, 0.28);
+}
+
+/* 8 Room Router Cards Dark */
+body.admin-dark-mode .room-node {
+    background-color: #0D1117 !important;
+    border-color: #30363D !important;
+    color: #E6EDF3 !important;
+}
+body.admin-dark-mode .room-node:hover {
+    background-color: #161B22 !important;
+    border-color: #58A6FF !important;
+}
+body.admin-dark-mode .room-node.status-online {
+    border-left: 4px solid #3FB950 !important;
+}
+body.admin-dark-mode .room-node.status-warn {
+    border-left: 4px solid #D29922 !important;
+}
+body.admin-dark-mode .room-node.status-offline {
+    border-left: 4px solid #F85149 !important;
+}
+body.admin-dark-mode .room-node strong {
+    color: #E6EDF3 !important;
+}
+body.admin-dark-mode .ping-pill.ping-ok {
+    background: rgba(63, 185, 80, 0.16) !important;
+    color: #3FB950 !important;
+    border: 1px solid rgba(63, 185, 80, 0.35);
+}
+body.admin-dark-mode .ping-pill.ping-warn {
+    background: rgba(210, 153, 34, 0.16) !important;
+    color: #E3B341 !important;
+    border: 1px solid rgba(210, 153, 34, 0.35);
+}
+body.admin-dark-mode .ping-pill.ping-err {
+    background: rgba(248, 81, 73, 0.16) !important;
+    color: #FF7B72 !important;
+    border: 1px solid rgba(248, 81, 73, 0.35);
+}
+
+/* Tables Dark */
+body.admin-dark-mode .table,
+body.admin-dark-mode .live-tkb-pc-table {
+    color: #E6EDF3 !important;
+    --bs-table-bg: #161B22;
+    --bs-table-striped-bg: #0D1117;
+    --bs-table-hover-bg: #21262D;
+    --bs-table-color: #E6EDF3;
+    --bs-table-border-color: #30363D;
+}
+body.admin-dark-mode .table thead th,
+body.admin-dark-mode .table-light,
+body.admin-dark-mode .live-tkb-pc-table thead th {
+    background-color: #21262D !important;
+    color: #E6EDF3 !important;
+    border-color: #30363D !important;
+}
+body.admin-dark-mode .table td,
+body.admin-dark-mode .table th,
+body.admin-dark-mode .live-tkb-pc-table tbody td {
+    border-color: #30363D !important;
+}
+body.admin-dark-mode .live-tkb-pc-table tbody tr:nth-child(even) {
+    background-color: #0D1117;
+}
+body.admin-dark-mode .live-tkb-pc-table tbody tr:hover {
+    background-color: #21262D !important;
+}
+
+/* Forms & Inputs Dark */
+body.admin-dark-mode .form-control,
+body.admin-dark-mode .form-select,
+body.admin-dark-mode .input-group-text {
+    background-color: #0D1117 !important;
+    border-color: #30363D !important;
+    color: #E6EDF3 !important;
+}
+body.admin-dark-mode .form-control:focus,
+body.admin-dark-mode .form-select:focus {
+    border-color: #2F81F7 !important;
+    box-shadow: 0 0 0 0.2rem rgba(47, 129, 247, 0.25) !important;
+}
+body.admin-dark-mode .form-control::placeholder {
+    color: #6E7681 !important;
+}
+
+/* Subtle Badges & Buttons Dark */
+body.admin-dark-mode .bg-success-subtle {
+    background-color: rgba(63, 185, 80, 0.15) !important;
+    color: #3FB950 !important;
+    border-color: rgba(63, 185, 80, 0.35) !important;
+}
+body.admin-dark-mode .bg-warning-subtle {
+    background-color: rgba(210, 153, 34, 0.16) !important;
+    color: #E3B341 !important;
+    border-color: rgba(210, 153, 34, 0.35) !important;
+}
+body.admin-dark-mode .bg-danger-subtle {
+    background-color: rgba(248, 81, 73, 0.16) !important;
+    color: #FF7B72 !important;
+    border-color: rgba(248, 81, 73, 0.35) !important;
+}
+body.admin-dark-mode .bg-info-subtle {
+    background-color: rgba(56, 139, 253, 0.16) !important;
+    color: #79C0FF !important;
+    border-color: rgba(56, 139, 253, 0.35) !important;
+}
+body.admin-dark-mode .btn-outline-secondary {
+    color: #C9D1D9 !important;
+    border-color: #30363D !important;
+}
+body.admin-dark-mode .btn-outline-secondary:hover {
+    background-color: #21262D !important;
+    color: #FFFFFF !important;
+}
+body.admin-dark-mode .btn-close {
+    filter: invert(1) grayscale(100%) brightness(200%);
+}
+body.admin-dark-mode .deploy-step-item {
+    background: #0D1117 !important;
+    border-color: #30363D !important;
+    color: #E6EDF3 !important;
+}
+body.admin-dark-mode .deploy-code-pill {
+    background: #21262D !important;
+    color: #79C0FF !important;
+}
+
+
+/* =========================================================================
+   SUB-MENU NGỮ CẢNH (CHO 8 MENU CHÍNH)
+   ========================================================================= */
+.admin-subnav-wrap:empty {
+    display: none;
+}
+.admin-subnav-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 12px;
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+.subnav-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #334155;
+    background: #F1F5F9;
+    border: 1px solid #E2E8F0;
+    cursor: pointer;
+    transition: all 0.16s ease;
+}
+.subnav-pill:hover {
+    background: #E2E8F0;
+    color: #0F172A;
+}
+.subnav-pill.active {
+    background: #0F2942;
+    color: #FFFFFF;
+    border-color: #0F2942;
+}
+body.admin-dark-mode .admin-subnav-group {
+    background: #161B22 !important;
+    border-color: #30363D !important;
+}
+body.admin-dark-mode .subnav-pill {
+    background: #0D1117 !important;
+    border-color: #30363D !important;
+    color: #C9D1D9 !important;
+}
+body.admin-dark-mode .subnav-pill:hover {
+    background: #21262D !important;
+    border-color: #58A6FF !important;
+    color: #FFFFFF !important;
+}
+body.admin-dark-mode .subnav-pill.active {
+    background: #2F81F7 !important;
+    border-color: #58A6FF !important;
+    color: #FFFFFF !important;
+}

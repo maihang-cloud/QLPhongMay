@@ -246,7 +246,144 @@
     }
 
     // =========================================================================
-    // [#QTTB-03] CONTROLLER TRUNG TÂM GIÁM SÁT 8 ROUTER GRANDSTREAM (GCC6010 & GWN7062G)
+    // ĐIỀU HƯỚNG 8 MENU CHÍNH (2 HÀNG × 4 CỘT) & SUB-MENU NGỮ CẢNH
+    // =========================================================================
+    function _activateAdminPane(paneId, worklogSubview) {
+        document.querySelectorAll('#adminTabsContent > .tab-pane').forEach(p => {
+            p.classList.remove('show', 'active');
+        });
+        const target = document.getElementById(paneId);
+        if (target) {
+            target.classList.add('show', 'active');
+        }
+        if (paneId === 'worklog' && worklogSubview) {
+            const btnDaily = document.getElementById('btnSubViewDaily');
+            const btnDeploy = document.getElementById('btnSubViewDeploy');
+            if (worklogSubview === 'deploy' && btnDeploy) {
+                btnDeploy.click();
+            } else if (worklogSubview === 'daily' && btnDaily) {
+                btnDaily.click();
+            }
+        }
+    }
+
+    function switchAdminMenu(menuKey, defaultPaneId) {
+        // 1. Highlight nút Menu chính
+        document.querySelectorAll('#adminTabs .nav-link').forEach(b => b.classList.remove('active'));
+        const mainBtn = document.getElementById(`menu-${menuKey}-btn`);
+        if (mainBtn) mainBtn.classList.add('active');
+
+        // 2. Hiển thị thanh Sub-menu tương ứng (nếu có)
+        document.querySelectorAll('#adminSubNav .admin-subnav-group').forEach(g => g.classList.add('d-none'));
+        const subGroup = document.getElementById(`subnav-${menuKey}`);
+        let targetPane = defaultPaneId;
+        let subview = null;
+        if (subGroup) {
+            subGroup.classList.remove('d-none');
+            const firstBtn = subGroup.querySelector('.subnav-pill');
+            subGroup.querySelectorAll('.subnav-pill').forEach(b => b.classList.remove('active'));
+            if (firstBtn) firstBtn.classList.add('active');
+            if (menuKey === 'activity' && defaultPaneId === 'worklog') subview = 'daily';
+        }
+
+        // 3. Kích hoạt tab-pane
+        _activateAdminPane(targetPane, subview);
+
+        // 4. Đồng bộ URL nhẹ để F5 giữ đúng tab
+        try {
+            const url = new URL(window.location.href);
+            url.searchParams.set('tab', targetPane);
+            window.history.replaceState({}, '', url.toString());
+        } catch (e) {}
+    }
+
+    function switchAdminSubPane(menuKey, paneId, worklogSubview) {
+        document.querySelectorAll('#adminTabs .nav-link').forEach(b => b.classList.remove('active'));
+        const mainBtn = document.getElementById(`menu-${menuKey}-btn`);
+        if (mainBtn) mainBtn.classList.add('active');
+
+        document.querySelectorAll('#adminSubNav .admin-subnav-group').forEach(g => g.classList.add('d-none'));
+        const subGroup = document.getElementById(`subnav-${menuKey}`);
+        if (subGroup) {
+            subGroup.classList.remove('d-none');
+            const matchKey = (paneId === 'worklog' && worklogSubview === 'deploy') ? 'worklog-deploy' : paneId;
+            subGroup.querySelectorAll('.subnav-pill').forEach(b => {
+                b.classList.toggle('active', b.getAttribute('data-pane') === matchKey);
+            });
+        }
+        _activateAdminPane(paneId, worklogSubview);
+        try {
+            const url = new URL(window.location.href);
+            url.searchParams.set('tab', paneId);
+            window.history.replaceState({}, '', url.toString());
+        } catch (e) {}
+    }
+    window.switchAdminMenu = switchAdminMenu;
+    window.switchAdminSubPane = switchAdminSubPane;
+
+    // =========================================================================
+    // CHUYỂN ĐỔI GIAO DIỆN TỐI (CARBON GRAPHITE) / SÁNG (LƯU LOCALSTORAGE)
+    // =========================================================================
+    function setAdminTheme(mode) {
+        const isDark = (mode !== 'light');
+        document.body.classList.toggle('admin-dark-mode', isDark);
+        try {
+            localStorage.setItem('b42_admin_theme', isDark ? 'dark' : 'light');
+        } catch (e) {}
+        const btnDark = document.getElementById('btnThemeDark');
+        const btnLight = document.getElementById('btnThemeLight');
+        if (btnDark) btnDark.classList.toggle('active', isDark);
+        if (btnLight) btnLight.classList.toggle('active', !isDark);
+    }
+    window.setAdminTheme = setAdminTheme;
+    document.addEventListener('DOMContentLoaded', function() {
+        const saved = localStorage.getItem('b42_admin_theme');
+        setAdminTheme(saved === 'light' ? 'light' : 'dark');
+    });
+
+    function renderLiveTkbPcTable(roomMap) {
+        const tbody = document.getElementById('liveTkbPcTableBody');
+        if (!tbody || !roomMap) return;
+        const roomsList = ['5.1', '5.2', '5.3', '6.1', '6.2', '6.3', '6.5', '6.6'];
+        let html = '';
+        roomsList.forEach(r => {
+            const info = roomMap[r];
+            if (!info) return;
+            const ls = info.live_session || {};
+            const pcCnt = Math.min(40, Math.max(0, parseInt(info.online_clients || 0, 10)));
+            const pcPct = ((pcCnt / 40) * 100).toFixed(1);
+            const hasSubj = !!(ls.subject_name && String(ls.subject_name).trim());
+            const subjHtml = hasSubj
+                ? `${ls.class_code ? `<span class="badge bg-info-subtle text-info-emphasis border me-1">${escapeRouterHtml(ls.class_code)}</span>` : ''}<span class="fw-semibold">${escapeRouterHtml(ls.subject_name)}</span>`
+                : `<span class="text-muted fst-italic">Ca trống (Không có lịch)</span>`;
+
+            let stBadge = `<span class="badge bg-secondary-subtle text-secondary border rounded-pill px-2.5">Ca trống</span>`;
+            if (info.status === 'offline') {
+                stBadge = `<span class="badge bg-danger-subtle text-danger border rounded-pill px-2.5">Mất kết nối</span>`;
+            } else if (hasSubj && pcCnt >= 2) {
+                stBadge = `<span class="badge bg-success-subtle text-success border rounded-pill px-2.5">Đang học</span>`;
+            } else if (hasSubj && pcCnt < 2) {
+                stBadge = `<span class="badge bg-warning-subtle text-warning-emphasis border rounded-pill px-2.5">Có lịch • ${pcCnt} PC</span>`;
+            } else if (!hasSubj && pcCnt >= 2) {
+                stBadge = `<span class="badge bg-danger-subtle text-danger border rounded-pill px-2.5">Bật ngoài lịch</span>`;
+            }
+
+            html += `
+                <tr onclick="openRouterDetailModal('${r}')">
+                    <td class="fw-bold text-nowrap">Phòng ${r}</td>
+                    <td class="text-nowrap">${escapeRouterHtml(ls.ca_label || 'Ngoài giờ')}</td>
+                    <td>${subjHtml}</td>
+                    <td>${escapeRouterHtml(ls.department || '—')}</td>
+                    <td class="text-center text-nowrap"><strong>${pcCnt}</strong><span class="text-muted">/40</span> <span class="text-muted ms-1" style="font-size:0.74rem;">(${pcPct}%)</span></td>
+                    <td class="text-center text-nowrap">${stBadge}</td>
+                </tr>
+            `;
+        });
+        tbody.innerHTML = html;
+    }
+
+    // =========================================================================
+    // [#QTTB-03] CONTROLLER TRUNG TÂM GIÁM SÁT 8 ROUTER GRANDSTREAM (GCC6010 & AIRPRO)
     // =========================================================================
     window._latestRouterRoomMap = window._latestRouterRoomMap || {};
     window._currentDetailModalRoom = null;
@@ -342,6 +479,10 @@
         if (lastLbl && data.last_update) {
             lastLbl.textContent = data.last_update;
         }
+        const ovLastLbl = document.getElementById('overviewLastNetUpdate');
+        if (ovLastLbl && data.last_update) {
+            ovLastLbl.textContent = data.last_update;
+        }
         if (kpiVal) {
             const hasOff = (data.offline_rooms && data.offline_rooms.length > 0);
             kpiVal.innerHTML = `${data.online_count}/${data.total_rooms || 8} <span class="fs-6 fw-semibold ${hasOff ? 'text-danger' : 'text-success'}">Online</span>`;
@@ -351,7 +492,7 @@
                 kpiSub.innerHTML = `<span class="text-danger fw-bold">${data.offline_rooms.join(', ')} mất kết nối</span>`;
             } else {
                 let openCnt = 0, idleCnt = 0, cbOffCnt = 0;
-                Object.values(roomMap).forEach(ri => {
+                Object.values(data.room_map).forEach(ri => {
                     if (ri.room_state === 'open_active') openCnt += 1;
                     else if (ri.room_state === 'lan_up_idle') idleCnt += 1;
                     else if (ri.room_state === 'closed_cb_off') cbOffCnt += 1;
@@ -359,6 +500,8 @@
                 kpiSub.innerHTML = `<span class="text-success fw-semibold">${openCnt} mở học • ${idleCnt} bật Switch • ${cbOffCnt} tắt CB</span>`;
             }
         }
+
+        renderLiveTkbPcTable(data.room_map);
 
         if (window._currentDetailModalRoom) {
             renderRouterDetailModalContent(window._currentDetailModalRoom);

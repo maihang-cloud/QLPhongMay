@@ -2,7 +2,15 @@
 {% block title %}Bảng Điều Khiển Admin{% endblock %}
 
 {% block content %}
-<div class="admin-header-bar mb-3 d-flex justify-content-between align-items-center gap-2 admin-wrapper-font bg-white p-3 rounded-4 shadow-sm border">
+<script>
+(function() {
+    var saved = localStorage.getItem('b42_admin_theme');
+    if (saved !== 'light') {
+        document.body.classList.add('admin-dark-mode');
+    }
+})();
+</script>
+<div class="admin-header-bar mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2 admin-wrapper-font bg-white p-3 rounded-4 shadow-sm border">
     <div>
         <div class="d-flex align-items-center gap-2">
             <h4 class="fw-bold mb-0 text-primary" style="font-size: clamp(1.05rem, 2.5vw, 1.35rem);">Quản Trị Hệ Thống</h4>
@@ -15,7 +23,15 @@
         </div>
         <p class="text-muted small mb-0 d-none d-md-block mt-1">Hệ thống quản lý phòng máy Cơ sở 2</p>
     </div>
-    <div class="d-flex align-items-center gap-2">
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <div class="admin-theme-toggle" id="adminThemeToggle" role="group" aria-label="Chuyển giao diện Sáng / Tối">
+            <button type="button" class="theme-opt active" id="btnThemeDark" onclick="setAdminTheme('dark')" title="Giao diện tối (Carbon Graphite)">
+                <i class="bi bi-moon-stars-fill"></i><span>Tối</span>
+            </button>
+            <button type="button" class="theme-opt" id="btnThemeLight" onclick="setAdminTheme('light')" title="Giao diện sáng">
+                <i class="bi bi-sun-fill"></i><span>Sáng</span>
+            </button>
+        </div>
         <button type="button" class="btn btn-primary btn-sm fw-bold rounded-3 px-3 py-2 text-nowrap shadow-sm d-inline-flex align-items-center gap-1.5" style="background-color: #0F2942; border-color: #0F2942;" data-bs-toggle="modal" data-bs-target="#exportReportModal">
             <i class="bi bi-file-earmark-text"></i>
             <span>Xuất Báo Cáo</span>
@@ -32,6 +48,25 @@
 {% set active_tab = request.args.get('tab', 'dashboard') %}
 {% set pending_issues = issues|selectattr("status", "in", ["Pending", "Processing"])|list %}
 {% set pending_cancellations = cancellations|selectattr("status", "in", ["Pending", "Processing"])|list %}
+{% set total_user_alerts = (pending_requests|length) + (pending_cancellations|length) + (pending_issues|length) %}
+{% set eq_alerts = (equipment_data['expiring_count'] or 0) + (equipment_data['low_stock_count'] or 0) %}
+{% if active_tab in ('timetable', 'schedules') %}
+    {% set active_menu = 'tkb' %}
+{% elif active_tab in ('equipment', 'devices') %}
+    {% set active_menu = 'equipment' %}
+{% elif active_tab in ('router', 'network') %}
+    {% set active_menu = 'router' %}
+{% elif active_tab == 'reports' %}
+    {% set active_menu = 'reports' %}
+{% elif active_tab in ('alerts', 'requests', 'cancellations', 'issues') %}
+    {% set active_menu = 'alerts' %}
+{% elif active_tab in ('activity', 'worklog', 'overtime') %}
+    {% set active_menu = 'activity' %}
+{% elif active_tab == 'settings' %}
+    {% set active_menu = 'settings' %}
+{% else %}
+    {% set active_menu = 'overview' %}
+{% endif %}
 
 {% if is_contributor %}
 <div class="alert alert-info border-0 shadow-sm rounded-4 py-2 px-3 mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2" style="background: linear-gradient(135deg, #EFF6FF 0%, #E0F2FE 100%); color: #1E3A8A;">
@@ -43,81 +78,113 @@
 </div>
 {% endif %}
 
-<ul class="nav nav-pills mb-3 admin-grid-nav admin-wrapper-font" id="adminTabs" role="tablist">
-    <!-- HÀNG 1 (Theo sơ đồ): Dashboard, Lịch học, TKB, Cấu hình -->
+<!-- 8 MENU CHÍNH (2 HÀNG × 4 CỘT) -->
+<ul class="nav nav-pills mb-2 admin-grid-nav admin-wrapper-font" id="adminTabs" role="tablist">
+    <!-- HÀNG 1: Tổng quan & Hạ tầng | Thời khóa biểu | Quản lý Thiết bị | Giám sát Router -->
     <li class="nav-item" role="presentation">
-        <button class="nav-link {% if active_tab == 'dashboard' %}active{% endif %}" id="dashboard-tab" data-bs-toggle="tab" data-bs-target="#dashboard" type="button" role="tab">
+        <button class="nav-link {% if active_menu == 'overview' %}active{% endif %}" id="menu-overview-btn" type="button" onclick="switchAdminMenu('overview', 'dashboard')">
             <span class="tab-icon"><i class="bi bi-grid-1x2"></i></span>
-            <span>Dashboard</span>
+            <span>Tổng quan &amp; Hạ tầng</span>
         </button>
     </li>
     <li class="nav-item" role="presentation">
-        <button class="nav-link {% if active_tab == 'schedules' %}active{% endif %}" id="schedules-tab" data-bs-toggle="tab" data-bs-target="#schedules" type="button" role="tab">
-            <span class="tab-icon"><i class="bi bi-journal-bookmark"></i></span>
-            <span>Lịch học</span>
-        </button>
-    </li>
-    <li class="nav-item" role="presentation">
-        <button class="nav-link {% if active_tab == 'timetable' %}active{% endif %}" id="timetable-tab" data-bs-toggle="tab" data-bs-target="#timetable" type="button" role="tab">
+        <button class="nav-link {% if active_menu == 'tkb' %}active{% endif %}" id="menu-tkb-btn" type="button" onclick="switchAdminMenu('tkb', 'timetable')">
             <span class="tab-icon"><i class="bi bi-calendar3"></i></span>
-            <span>TKB</span>
+            <span>Thời khóa biểu</span>
         </button>
     </li>
     <li class="nav-item" role="presentation">
-        <button class="nav-link {% if active_tab == 'settings' %}active{% endif %}" id="settings-tab" data-bs-toggle="tab" data-bs-target="#settings" type="button" role="tab">
-            <span class="tab-icon"><i class="bi bi-sliders"></i></span>
-            <span>Cấu hình</span>
+        <button class="nav-link {% if active_menu == 'equipment' %}active{% endif %}" id="menu-equipment-btn" type="button" onclick="switchAdminMenu('equipment', 'equipment')">
+            {% if eq_alerts > 0 %}<span class="badge-dot">{{ eq_alerts }}</span>{% endif %}
+            <span class="tab-icon"><i class="bi bi-pc-display"></i></span>
+            <span>Quản lý Thiết bị</span>
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link {% if active_menu == 'router' %}active{% endif %}" id="menu-router-btn" type="button" onclick="switchAdminMenu('router', 'router')">
+            <span class="tab-icon"><i class="bi bi-router"></i></span>
+            <span>Giám sát Router</span>
         </button>
     </li>
 
-    <!-- HÀNG 2 (Theo sơ đồ): Yêu cầu, Sự cố, Báo vắng, OT -->
+    <!-- HÀNG 2: Báo cáo & Thống kê | Cảnh báo Hệ thống | Nhật ký Hoạt động | Cấu hình Hệ thống -->
     <li class="nav-item" role="presentation">
-        <button class="nav-link {% if active_tab == 'requests' %}active{% endif %}" id="requests-tab" data-bs-toggle="tab" data-bs-target="#requests" type="button" role="tab">
-            {% if pending_requests|length > 0 %}
-                <span class="badge-dot">{{ pending_requests|length }}</span>
-            {% endif %}
-            <span class="tab-icon"><i class="bi bi-inbox"></i></span>
-            <span>Yêu cầu</span>
+        <button class="nav-link {% if active_menu == 'reports' %}active{% endif %}" id="menu-reports-btn" type="button" onclick="switchAdminMenu('reports', 'reports')">
+            <span class="tab-icon"><i class="bi bi-bar-chart-line"></i></span>
+            <span>Báo cáo &amp; Thống kê</span>
         </button>
     </li>
     <li class="nav-item" role="presentation">
-        <button class="nav-link {% if active_tab == 'issues' %}active{% endif %}" id="issues-tab" data-bs-toggle="tab" data-bs-target="#issues" type="button" role="tab">
-            {% if pending_issues|length > 0 %}
-                <span class="badge-dot">{{ pending_issues|length }}</span>
-            {% endif %}
-            <span class="tab-icon"><i class="bi bi-tools"></i></span>
-            <span>Sự cố</span>
+        <button class="nav-link {% if active_menu == 'alerts' %}active{% endif %}" id="menu-alerts-btn" type="button" onclick="switchAdminMenu('alerts', 'requests')">
+            {% if total_user_alerts > 0 %}<span class="badge-dot">{{ total_user_alerts }}</span>{% endif %}
+            <span class="tab-icon"><i class="bi bi-exclamation-triangle"></i></span>
+            <span>Cảnh báo Hệ thống</span>
         </button>
     </li>
     <li class="nav-item" role="presentation">
-        <button class="nav-link {% if active_tab == 'cancellations' %}active{% endif %}" id="cancellations-tab" data-bs-toggle="tab" data-bs-target="#cancellations" type="button" role="tab">
-            {% if pending_cancellations|length > 0 %}
-                <span class="badge-dot">{{ pending_cancellations|length }}</span>
-            {% endif %}
-            <span class="tab-icon"><i class="bi bi-calendar-x"></i></span>
-            <span>Báo vắng</span>
+        <button class="nav-link {% if active_menu == 'activity' %}active{% endif %}" id="menu-activity-btn" type="button" onclick="switchAdminMenu('activity', 'worklog')">
+            {% if worklog_data['in_progress_count'] > 0 %}<span class="badge-dot">{{ worklog_data['in_progress_count'] }}</span>{% endif %}
+            <span class="tab-icon"><i class="bi bi-file-earmark-text"></i></span>
+            <span>Nhật ký Hoạt động</span>
         </button>
     </li>
     <li class="nav-item" role="presentation">
-        <button class="nav-link {% if active_tab == 'overtime' %}active{% endif %}" id="overtime-tab" data-bs-toggle="tab" data-bs-target="#overtime" type="button" role="tab">
-            <span class="tab-icon"><i class="bi bi-clock-history"></i></span>
-            <span>OT</span>
-        </button>
-    </li>
-
-    <!-- HÀNG 3: NHẬT KÝ CÔNG VIỆC & CHECKLIST DEPLOY 8 PHÒNG MÁY -->
-    <li class="nav-item worklog-nav-span" role="presentation">
-        <button class="nav-link {% if active_tab == 'worklog' %}active{% endif %}" id="worklog-tab" data-bs-toggle="tab" data-bs-target="#worklog" type="button" role="tab">
-            <span class="tab-icon"><i class="bi bi-clipboard2-check"></i></span>
-            <span class="fw-bold">Nhật ký Công việc &amp; Checklist Deploy 8 Phòng Máy</span>
-            {% if worklog_data['in_progress_count'] > 0 %}
-                <span class="badge rounded-pill bg-warning text-dark ms-1" style="font-size: 0.7rem;">
-                    {{ worklog_data['in_progress_count'] }} đang làm
-                </span>
-            {% endif %}
+        <button class="nav-link {% if active_menu == 'settings' %}active{% endif %}" id="menu-settings-btn" type="button" onclick="switchAdminMenu('settings', 'settings')">
+            <span class="tab-icon"><i class="bi bi-gear"></i></span>
+            <span>Cấu hình Hệ thống</span>
         </button>
     </li>
 </ul>
+
+<!-- THANH SUB-MENU NGỮ CẢNH THEO TỪNG NHÓM MENU -->
+<div class="admin-subnav-wrap mb-3 admin-wrapper-font" id="adminSubNav">
+    <!-- Sub-menu Thời khóa biểu -->
+    <div class="admin-subnav-group {% if active_menu != 'tkb' %}d-none{% endif %}" id="subnav-tkb">
+        <button type="button" class="subnav-pill {% if active_tab == 'timetable' or active_menu == 'tkb' and active_tab != 'schedules' %}active{% endif %}" data-pane="timetable" onclick="switchAdminSubPane('tkb', 'timetable')">
+            <i class="bi bi-calendar-week me-1"></i>Lưới TKB theo tuần
+        </button>
+        <button type="button" class="subnav-pill {% if active_tab == 'schedules' %}active{% endif %}" data-pane="schedules" onclick="switchAdminSubPane('tkb', 'schedules')">
+            <i class="bi bi-journal-bookmark me-1"></i>Danh sách Học phần &amp; Import Excel
+        </button>
+    </div>
+
+    <!-- Sub-menu Quản lý Thiết bị -->
+    <div class="admin-subnav-group {% if active_menu != 'equipment' %}d-none{% endif %}" id="subnav-equipment">
+        <button type="button" class="subnav-pill {% if active_tab != 'deploy' %}active{% endif %}" data-pane="equipment" onclick="switchAdminSubPane('equipment', 'equipment')">
+            <i class="bi bi-box-seam me-1"></i>Kho &amp; Tuổi thọ Thiết bị
+            {% if eq_alerts > 0 %}<span class="badge bg-danger rounded-pill ms-1">{{ eq_alerts }}</span>{% endif %}
+        </button>
+        <button type="button" class="subnav-pill" data-pane="worklog-deploy" onclick="switchAdminSubPane('equipment', 'worklog', 'deploy')">
+            <i class="bi bi-rocket-takeoff me-1"></i>Checklist Deploy 8 Phòng máy
+        </button>
+    </div>
+
+    <!-- Sub-menu Cảnh báo Hệ thống (Tập trung đủ 3 Yêu cầu xử lý từ User) -->
+    <div class="admin-subnav-group {% if active_menu != 'alerts' %}d-none{% endif %}" id="subnav-alerts">
+        <button type="button" class="subnav-pill {% if active_tab in ('alerts', 'requests') %}active{% endif %}" data-pane="requests" onclick="switchAdminSubPane('alerts', 'requests')">
+            <i class="bi bi-inbox me-1"></i>Yêu cầu Mượn phòng
+            {% if pending_requests|length > 0 %}<span class="badge bg-danger rounded-pill ms-1">{{ pending_requests|length }}</span>{% endif %}
+        </button>
+        <button type="button" class="subnav-pill {% if active_tab == 'cancellations' %}active{% endif %}" data-pane="cancellations" onclick="switchAdminSubPane('alerts', 'cancellations')">
+            <i class="bi bi-calendar-x me-1"></i>Giảng viên Báo vắng
+            {% if pending_cancellations|length > 0 %}<span class="badge bg-warning text-dark rounded-pill ms-1">{{ pending_cancellations|length }}</span>{% endif %}
+        </button>
+        <button type="button" class="subnav-pill {% if active_tab == 'issues' %}active{% endif %}" data-pane="issues" onclick="switchAdminSubPane('alerts', 'issues')">
+            <i class="bi bi-tools me-1"></i>Báo Sự cố Kỹ thuật
+            {% if pending_issues|length > 0 %}<span class="badge bg-danger rounded-pill ms-1">{{ pending_issues|length }}</span>{% endif %}
+        </button>
+    </div>
+
+    <!-- Sub-menu Nhật ký Hoạt động -->
+    <div class="admin-subnav-group {% if active_menu != 'activity' %}d-none{% endif %}" id="subnav-activity">
+        <button type="button" class="subnav-pill {% if active_tab in ('activity', 'worklog') %}active{% endif %}" data-pane="worklog" onclick="switchAdminSubPane('activity', 'worklog', 'daily')">
+            <i class="bi bi-clipboard2-check me-1"></i>Nhật ký Ca trực &amp; Bảo trì
+        </button>
+        <button type="button" class="subnav-pill {% if active_tab == 'overtime' %}active{% endif %}" data-pane="overtime" onclick="switchAdminSubPane('activity', 'overtime')">
+            <i class="bi bi-clock-history me-1"></i>Quản lý Tăng ca (OT)
+        </button>
+    </div>
+</div>
 
 <!-- ========================================== -->
 <!-- NỘI DUNG CÁC TAB -->
@@ -168,367 +235,90 @@
             </div>
         </div>
 
-        <!-- [#QTTB-03] HÀNG 2: TRUNG TÂM GIÁM SÁT 8 ROUTER GRANDSTREAM (GCC6010 & GWN7062G) -->
+        <!-- HÀNG 2: BẢNG THỜI KHÓA BIỂU & SỬ DỤNG PC REALTIME (8 PHÒNG) -->
         <div class="dash-section-card mb-3">
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                 <div>
                     <h6 class="fw-bold mb-0 text-dark">
-                        <i class="bi bi-router-fill text-primary me-1"></i>Trung tâm Giám sát Router Lab
+                        <i class="bi bi-table text-primary me-1"></i>Giám sát Nhanh Thời Khóa Biểu &amp; Sử Dụng PC (8 Phòng)
                     </h6>
-                    <div class="text-muted" style="font-size: 0.74rem;" id="netSyncStatusText">
-                        Giao thức: <strong>WebSocket Realtime (Port 443) + Ping WAN</strong> • Cập nhật lúc:
-                        <span id="lastNetUpdateLabel" class="fw-semibold text-primary">{{ dashboard_stats['last_net_update'] or 'Vừa xong' }}</span>
+                    <div class="text-muted" style="font-size: 0.74rem;">
+                        Cập nhật gần nhất: <span class="fw-semibold text-primary" id="overviewLastNetUpdate">{{ dashboard_stats['last_net_update'] or 'Vừa xong' }}</span>
                     </div>
                 </div>
                 <div class="d-flex flex-wrap align-items-center gap-2">
-                    <button type="button" class="btn btn-sm btn-outline-primary fw-bold py-1 px-2.5" style="font-size: 0.75rem;" onclick="openRouterConfigModal()">
-                        <i class="bi bi-gear-fill me-1"></i>Cấu hình IP WAN / Port / Account
+                    <button type="button" class="btn btn-sm btn-outline-primary fw-bold py-1 px-2.5" style="font-size: 0.75rem;" onclick="switchAdminMenu('router', 'router')">
+                        <i class="bi bi-router me-1"></i>Mở Giám sát 8 Router
                     </button>
-                    <button type="button" class="btn btn-sm btn-success fw-bold py-1 px-2.5" style="font-size: 0.75rem;" id="btnPingNow" onclick="triggerPingNow()">
-                        <i class="bi bi-arrow-repeat me-1"></i>Quét Realtime 8 Router
+                    <button type="button" class="btn btn-sm btn-success fw-bold py-1 px-2.5" style="font-size: 0.75rem;" onclick="triggerPingNow()">
+                        <i class="bi bi-arrow-repeat me-1"></i>Quét Realtime
                     </button>
                 </div>
             </div>
-
-            <!-- Lưới 8 Thẻ Router Phòng máy (Lớp 1) -->
-            <div class="room-status-grid" id="roomStatusGrid">
-                {% for rc in dashboard_stats['room_live_cards'] %}
-                {% set safe_id = rc['room']|replace('.', '_') %}
-                {% set is_off = (rc['net_status'] == 'offline') %}
-                {% set r_state = rc['room_state'] or 'wan_ping_only' %}
-                <div class="room-node {% if is_off %}status-offline{% elif r_state == 'closed_cb_off' %}status-warn{% else %}status-online{% endif %} p-2.5"
-                     id="room-node-{{ safe_id }}"
-                     data-room="{{ rc['room'] }}"
-                     style="cursor: pointer; transition: transform 0.15s ease, box-shadow 0.15s ease;"
-                     onclick="openRouterDetailModal('{{ rc['room'] }}')">
-                    <!-- Hàng 1: Tên Phòng + Model Badge -->
-                    <div class="d-flex justify-content-between align-items-center mb-1">
-                        <div class="d-flex align-items-center gap-1">
-                            <strong style="font-size: 0.9rem; color: #0F172A;">Phòng {{ rc['room'] }}</strong>
-                            <span class="badge bg-dark text-info fw-semibold" style="font-size: 0.63rem;" id="room-model-{{ safe_id }}">{{ rc['router_model'] }}</span>
-                        </div>
-                        <span class="ping-pill {% if is_off %}ping-err{% elif r_state == 'closed_cb_off' %}ping-warn{% else %}ping-ok{% endif %}" id="room-ping-{{ safe_id }}">
-                            {% if is_off %}Offline{% else %}{{ rc['ping_ms'] or 12 }}ms{% endif %}
-                        </span>
+            <!-- Bảng Thời Khóa Biểu & Sử Dụng PC Realtime (8 Phòng) -->
+            <div class="live-tkb-pc-card" id="liveTkbPcSection">
+                <div class="live-tkb-header">
+                    <div class="fw-bold d-flex align-items-center gap-2" style="font-size: 0.85rem;">
+                        <i class="bi bi-table text-primary"></i>
+                        <span>Bảng Thời Khóa Biểu &amp; Sử Dụng PC (Realtime 8 Phòng)</span>
                     </div>
-
-                    <!-- Hàng 2: Nhãn Trạng thái thông minh (4 mức) -->
-                    <div class="mb-1.5">
-                        <span id="room-state-badge-{{ safe_id }}"
-                              class="badge w-100 text-start py-1 px-2 fw-semibold text-wrap lh-sm {% if r_state == 'open_active' %}bg-success-subtle text-success border border-success-subtle{% elif r_state == 'closed_cb_off' %}bg-warning-subtle text-warning-emphasis border border-warning-subtle{% elif r_state == 'offline' %}bg-danger-subtle text-danger border border-danger-subtle{% else %}bg-info-subtle text-info-emphasis border border-info-subtle{% endif %}"
-                              style="font-size: 0.7rem;">
-                            ● {{ rc['room_state_label'] }}
-                        </span>
-                    </div>
-
-                    <!-- Hàng 3: IP WAN & IP LAN -->
-                    <div class="text-muted text-break lh-sm mb-1" style="font-size: 0.69rem;" id="room-ip-{{ safe_id }}">
-                        WAN: <strong class="text-dark">{{ rc['target_ip'] }}:{{ rc['https_port'] }}</strong> • LAN: <span class="text-secondary">{{ rc['lan_ip'] }}</span>
-                    </div>
-
-                    <!-- Hàng 4: Băng thông Down/Up & Thiết bị -->
-                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-1" style="font-size: 0.71rem;" id="room-bw-{{ safe_id }}">
-                        <span class="fw-semibold text-teal" style="color: #0F766E;">
-                            ⬇ {{ rc['rx_rate_str'] }} | ⬆ {{ rc['tx_rate_str'] }}
-                        </span>
-                        <span class="text-muted" style="font-size: 0.67rem;" id="room-clients-{{ safe_id }}">
-                            PC: <strong>{{ rc['online_clients'] }}</strong> (ARP: {{ rc['arp_count'] }})
-                        </span>
-                    </div>
-
-                    <!-- Hàng 5: Thông tin Ca học / Môn / Thời gian sử dụng + Chi tiết -->
-                    <div class="d-flex justify-content-between align-items-center pt-1 border-top gap-1" style="font-size: 0.68rem;">
-                        {% set ls = rc.get('live_session') or {} %}
-                        <span class="text-muted text-truncate" id="room-sys-{{ safe_id }}">
-                            {% if ls.get('subject_name') %}
-                                {{ ls['ca_label'] }} • {{ ls['subject_name'] }}{% if ls.get('department') %} ({{ ls['department'] }}){% endif %} • {{ ls['active_duration_str'] }}
-                            {% elif rc['cpu_usage'] or rc['mem_usage'] %}
-                                CPU {{ rc['cpu_usage'] }}% • RAM {{ rc['mem_usage'] }}% • {{ rc['temp_c'] }}°C
-                            {% else %}
-                                {{ ls.get('ca_label') or rc['activity_label'] }} • {{ ls.get('active_duration_str', '0 phút') }}
-                            {% endif %}
-                        </span>
-                        <span class="text-primary fw-bold flex-shrink-0" style="font-size: 0.68rem;">
-                            Chi tiết &raquo;
-                        </span>
-                    </div>
+                    <span class="text-muted" style="font-size: 0.73rem;">Nhấp vào từng dòng để xem danh sách PC &amp; chi tiết Router</span>
                 </div>
-                {% endfor %}
-            </div>
-
-            <!-- Thanh Cấu hình 4 Ca học & Xuất Báo cáo Hiệu suất Sử dụng PC -->
-            <div class="mt-3 pt-3 border-top">
-                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                    <div class="fw-bold text-dark" style="font-size: 0.82rem;">
-                        <i class="bi bi-clock-fill text-primary me-1"></i>Cấu hình Giờ 4 Ca học &amp; Xuất Báo cáo Sử dụng PC (Kế thừa TKB + Đơn vị)
-                    </div>
-                    <div class="d-flex flex-wrap align-items-center gap-1">
-                        <a href="{{ url_for('export_usage_report', mode='week') }}" class="btn btn-sm btn-outline-success fw-bold py-1 px-2" style="font-size: 0.72rem;">
-                            <i class="bi bi-file-earmark-excel me-1"></i>Báo cáo Tuần
-                        </a>
-                        <a href="{{ url_for('export_usage_report', mode='month') }}" class="btn btn-sm btn-outline-primary fw-bold py-1 px-2" style="font-size: 0.72rem;">
-                            <i class="bi bi-file-earmark-excel me-1"></i>Báo cáo Tháng
-                        </a>
-                        <a href="{{ url_for('export_usage_report', mode='semester') }}" class="btn btn-sm btn-outline-dark fw-bold py-1 px-2" style="font-size: 0.72rem;">
-                            <i class="bi bi-file-earmark-excel me-1"></i>Báo cáo Học kỳ
-                        </a>
-                    </div>
-                </div>
-                <form action="{{ url_for('save_ca_time_config') }}" method="POST" class="row g-2 align-items-end">
-                    <input type="hidden" name="return_tab" value="dashboard">
-                    {% for slot in [1, 2, 3, 4] %}
-                    <div class="col-6 col-md-3 col-xl">
-                        <label class="form-label text-muted fw-bold mb-1" style="font-size: 0.7rem;">Ca {{ slot }} (BĐ - KT)</label>
-                        <div class="input-group input-group-sm">
-                            <input type="time" class="form-control px-1" name="ca{{ slot }}_start" value="{{ dashboard_stats['ca_times'][slot]['start'] }}" required style="font-size:0.72rem;">
-                            <input type="time" class="form-control px-1" name="ca{{ slot }}_end" value="{{ dashboard_stats['ca_times'][slot]['end'] }}" required style="font-size:0.72rem;">
-                        </div>
-                    </div>
-                    {% endfor %}
-                    <div class="col-12 col-xl-auto">
-                        <button type="submit" class="btn btn-sm btn-primary fw-bold w-100 px-3 py-1" style="font-size: 0.74rem;">
-                            <i class="bi bi-save me-1"></i>Lưu giờ 4 Ca
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
-
-        <!-- [#QTTB-03] LỚP 2: MODAL CHI TIẾT ROUTER & DANH SÁCH MÁY (COMPUTER NAME TỪ DHCP) -->
-        <div class="modal fade" id="routerDetailModal" tabindex="-1" aria-hidden="true">
-            <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-                <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
-                    <div class="modal-header text-white py-2.5 px-3 px-md-4" style="background: linear-gradient(135deg, #0F172A 0%, #0F2942 100%);">
-                        <div>
-                            <div class="d-flex align-items-center gap-2">
-                                <span class="badge bg-primary" style="font-size: 0.68rem;" id="rdModalModelBadge">GCC6010</span>
-                                <h6 class="modal-title fw-bold mb-0" id="rdModalTitle">CHI TIẾT ROUTER PHÒNG 5.2</h6>
-                            </div>
-                            <small class="text-white-50" style="font-size: 0.73rem;" id="rdModalSub">WAN: 10.29.37.54:443 • LAN: 192.168.54.1/24</small>
-                        </div>
-                        <div class="d-flex align-items-center gap-2">
-                            <button type="button" class="btn btn-sm btn-outline-info py-1 px-2.5 fw-bold" style="font-size: 0.73rem;" id="rdBtnScanSingle" onclick="scanSingleRouterFromModal()">
-                                <i class="bi bi-arrow-clockwise me-1"></i>Làm mới phòng này
-                            </button>
-                            {% if is_super_admin %}
-                            <button type="button" class="btn btn-sm btn-danger py-1 px-2.5 fw-bold" style="font-size: 0.73rem;" id="rdBtnReboot" onclick="triggerRebootRouterFromModal()">
-                                <i class="bi bi-power me-1"></i>Reboot Router
-                            </button>
-                            {% endif %}
-                            <button type="button" class="btn-close btn-close-white ms-1" data-bs-dismiss="modal" aria-label="Close"></button>
-                        </div>
-                    </div>
-                    <div class="modal-body p-3 bg-light">
-                        <div class="row g-3">
-                            <!-- Cột trái: Sơ đồ Cổng Vật Lý & Thông số Phần cứng -->
-                            <div class="col-12 col-lg-5">
-                                <div class="card border-0 shadow-sm rounded-3 mb-3">
-                                    <div class="card-body p-3">
-                                        <div class="fw-bold text-dark mb-1" style="font-size: 0.84rem;">
-                                            <i class="bi bi-ethernet text-primary me-1"></i>1. Sơ đồ Trạng thái Cổng Vật Lý (get|port info)
-                                        </div>
-                                        <div class="text-muted mb-2" style="font-size: 0.72rem;">
-                                            Giúp nhận biết ngay Switch nội bộ trong phòng đang bật (<span class="text-success fw-bold">UP</span>) hay đã tắt CB phòng (<span class="text-secondary fw-bold">DOWN</span>)
-                                        </div>
-                                        <div id="rdPortsGrid" class="d-flex flex-wrap gap-2 mb-2"></div>
-                                        <div id="rdDiagnosticBox" class="alert alert-warning py-2 px-2.5 mb-0 rounded-3 border-warning" style="font-size: 0.74rem;"></div>
-                                    </div>
-                                </div>
-
-                                <div class="card border-0 shadow-sm rounded-3">
-                                    <div class="card-body p-3">
-                                        <div class="fw-bold text-dark mb-2" style="font-size: 0.84rem;">
-                                            <i class="bi bi-cpu text-primary me-1"></i>2. Thông số Phần cứng &amp; Lưu lượng WAN
-                                        </div>
-                                        <div class="row g-2" id="rdMetricsGrid"></div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Cột phải: Bảng Thiết bị trong phòng (Computer Name từ DHCP + Clients + ARP) -->
-                            <div class="col-12 col-lg-7">
-                                <div class="card border-0 shadow-sm rounded-3 h-100">
-                                    <div class="card-body p-3 d-flex flex-column">
-                                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                                            <div>
-                                                <div class="fw-bold text-dark" style="font-size: 0.84rem;">
-                                                    <i class="bi bi-pc-display text-primary me-1"></i>3. Danh sách Máy tính (Lọc theo MAC OUI &amp; Computer Name)
-                                                </div>
-                                                <div class="text-muted" style="font-size: 0.71rem;" id="rdDevicesSummaryLabel">
-                                                    Mặc định chỉ hiển thị PC cố định của phòng máy; bật nút gạt bên cạnh nếu muốn xem thiết bị Wi-Fi/khác
-                                                </div>
-                                            </div>
-                                            <div class="d-flex flex-wrap align-items-center gap-2">
-                                                <div class="form-check form-switch mb-0 d-flex align-items-center gap-1" style="font-size: 0.71rem;">
-                                                    <input class="form-check-input mt-0" type="checkbox" role="switch" id="rdShowOtherDevicesToggle" onchange="renderRouterModalDevices()" style="cursor:pointer;">
-                                                    <label class="form-check-label text-muted fw-semibold" for="rdShowOtherDevicesToggle" style="cursor:pointer;">
-                                                        Hiện thiết bị khác / Wi-Fi (<span id="rdOtherCount">0</span>)
-                                                    </label>
-                                                </div>
-                                                <div class="btn-group btn-group-sm" role="group">
-                                                    <button type="button" class="btn btn-outline-primary active py-0 px-2" style="font-size: 0.72rem;" id="rdFilterAllBtn" onclick="setRouterDeviceFilter('all')">
-                                                        Tất cả (<span id="rdCountAll">0</span>)
-                                                    </button>
-                                                    <button type="button" class="btn btn-outline-primary py-0 px-2" style="font-size: 0.72rem;" id="rdFilterOnlineBtn" onclick="setRouterDeviceFilter('online')">
-                                                        Online (<span id="rdCountOnline">0</span>)
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        <div class="mb-2">
-                                            <input type="text" id="rdDeviceSearchInput" class="form-control form-control-sm" style="font-size: 0.75rem;" placeholder="🔍 Tìm nhanh theo Computer Name, Địa chỉ IP (VD: 192.168.54.73) hoặc MAC..." oninput="renderRouterModalDevices()">
-                                        </div>
-
-                                        <div class="table-responsive" style="max-height: 335px; overflow-y: auto;">
-                                            <table class="table table-sm table-hover align-middle mb-0" style="font-size: 0.75rem;">
-                                                <thead class="table-dark sticky-top">
-                                                    <tr>
-                                                        <th style="width: 42px;">STT</th>
-                                                        <th>Computer Name</th>
-                                                        <th>Địa chỉ IP LAN</th>
-                                                        <th>Địa chỉ MAC</th>
-                                                        <th>Phân loại</th>
-                                                        <th>Cổng / Nguồn</th>
-                                                        <th class="text-end">Tốc độ / Lưu lượng</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody id="rdDevicesTableBody"></tbody>
-                                            </table>
-                                        </div>
-
-                                        <div class="d-flex flex-wrap align-items-center gap-2 mt-2 pt-2 border-top" style="font-size: 0.73rem;">
-                                            <span class="text-muted fw-bold text-nowrap"><i class="bi bi-hdd-rack me-1 text-primary"></i>OUI MAC PC chuẩn:</span>
-                                            <input type="text" id="rdPcMacOuisInput" class="form-control form-control-sm font-monospace flex-grow-1" style="font-size: 0.72rem; min-width: 190px;" value="{{ dashboard_stats['pc_mac_ouis'] }}" placeholder="VD: 4C:D7:17,00:68:EB,80:E8:2C">
-                                            <button type="button" class="btn btn-sm btn-success fw-bold px-2.5 py-1" style="font-size: 0.72rem;" id="rdBtnSaveOuis" onclick="savePcMacOuisFromModal()">
-                                                <i class="bi bi-check2 me-1"></i>Lưu &amp; Quét lại
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                <div class="table-responsive">
+                    <table class="live-tkb-pc-table">
+                        <thead>
+                            <tr>
+                                <th>Phòng</th>
+                                <th>Ca học</th>
+                                <th>Mã lớp / Môn học</th>
+                                <th>Đơn vị</th>
+                                <th class="text-center">PC Online (40 PC)</th>
+                                <th class="text-center">Trạng thái</th>
+                            </tr>
+                        </thead>
+                        <tbody id="liveTkbPcTableBody">
+                            {% for rc in dashboard_stats['room_live_cards'] %}
+                            {% set ls = rc.get('live_session') or {} %}
+                            {% set pc_cnt = [rc['online_clients']|int, 40]|min %}
+                            {% set pc_pct = ((pc_cnt / 40.0) * 100)|round(1) %}
+                            {% set has_subj = (ls.get('subject_name') or '') != '' %}
+                            {% set r_state = rc['room_state'] or 'wan_ping_only' %}
+                            <tr onclick="openRouterDetailModal('{{ rc['room'] }}')">
+                                <td class="fw-bold text-nowrap">Phòng {{ rc['room'] }}</td>
+                                <td class="text-nowrap">{{ ls.get('ca_label') or 'Ngoài giờ' }}</td>
+                                <td>
+                                    {% if has_subj %}
+                                        {% if ls.get('class_code') %}<span class="badge bg-info-subtle text-info-emphasis border me-1">{{ ls['class_code'] }}</span>{% endif %}
+                                        <span class="fw-semibold">{{ ls['subject_name'] }}</span>
+                                    {% else %}
+                                        <span class="text-muted fst-italic">Ca trống (Không có lịch)</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ ls.get('department') or '—' }}</td>
+                                <td class="text-center text-nowrap">
+                                    <strong>{{ pc_cnt }}</strong><span class="text-muted">/40</span>
+                                    <span class="text-muted ms-1" style="font-size: 0.74rem;">({{ pc_pct }}%)</span>
+                                </td>
+                                <td class="text-center text-nowrap">
+                                    {% if rc['net_status'] == 'offline' %}
+                                        <span class="badge bg-danger-subtle text-danger border rounded-pill px-2.5">Mất kết nối</span>
+                                    {% elif has_subj and pc_cnt >= 2 %}
+                                        <span class="badge bg-success-subtle text-success border rounded-pill px-2.5">Đang học</span>
+                                    {% elif has_subj and pc_cnt < 2 %}
+                                        <span class="badge bg-warning-subtle text-warning-emphasis border rounded-pill px-2.5">Có lịch • {{ pc_cnt }} PC</span>
+                                    {% elif not has_subj and pc_cnt >= 2 %}
+                                        <span class="badge bg-danger-subtle text-danger border rounded-pill px-2.5">Bật ngoài lịch</span>
+                                    {% else %}
+                                        <span class="badge bg-secondary-subtle text-secondary border rounded-pill px-2.5">Ca trống</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
                 </div>
             </div>
-        </div>
 
-        <!-- [#QTTB-03] MODAL CẤU HÌNH NHANH IP WAN / PORT / MODEL / ACCOUNT CHO 8 ROUTER -->
-        <div class="modal fade" id="routerConfigModal" tabindex="-1" aria-hidden="true">
-            <div class="modal-dialog modal-lg modal-dialog-centered">
-                <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
-                    <form action="{{ url_for('save_network_config') }}" method="POST">
-                        <input type="hidden" name="return_tab" value="overview">
-                        <div class="modal-header text-white py-2.5 px-4" style="background: #0F2942;">
-                            <h6 class="modal-title fw-bold mb-0">
-                                <i class="bi bi-sliders me-1 text-info"></i>Cấu hình Kết nối 8 Router (2 GCC6010 &amp; 6 AirPro UTM)
-                            </h6>
-                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-                        </div>
-                        <div class="modal-body p-3 p-md-4 bg-light">
-                            <!-- Khung 1A: Tài khoản Admin 1 - Grandstream GCC6010 -->
-                            <div class="p-3 rounded-3 bg-white border mb-2">
-                                <div class="fw-bold text-primary small mb-2">
-                                    <i class="bi bi-key-fill me-1"></i>1A. Tài khoản Admin cụm Grandstream GCC6010 (Phòng 5.2 &amp; 6.3):
-                                </div>
-                                <div class="row g-2">
-                                    <div class="col-12 col-md-4">
-                                        <label class="form-label text-muted fw-bold mb-1" style="font-size: 0.73rem;">Username Admin</label>
-                                        <input type="text" class="form-control form-control-sm fw-semibold" name="router_admin_user" value="{{ dashboard_stats['router_admin_user'] or 'admin' }}" required>
-                                    </div>
-                                    <div class="col-12 col-md-5">
-                                        <label class="form-label text-muted fw-bold mb-1 d-flex justify-content-between align-items-center" style="font-size: 0.73rem;">
-                                            <span>Password Admin</span>
-                                            {% if dashboard_stats['router_admin_pass_set'] %}
-                                            <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.65rem;">Đã lưu (Mã hóa)</span>
-                                            {% endif %}
-                                        </label>
-                                        <input type="password" class="form-control form-control-sm fw-semibold" name="router_admin_pass" value="" autocomplete="new-password" placeholder="{{ '•••••••• (Để trống nếu giữ nguyên)' if dashboard_stats['router_admin_pass_set'] else 'Nhập mật khẩu GCC6010...' }}">
-                                    </div>
-                                    <div class="col-12 col-md-3">
-                                        <label class="form-label text-muted fw-bold mb-1" style="font-size: 0.73rem;">Port HTTPS mặc định</label>
-                                        <input type="number" class="form-control form-control-sm fw-semibold" name="router_default_port" value="{{ dashboard_stats['router_default_port'] or 443 }}" required>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Khung 1B: Tài khoản Admin 2 - AirPro UTM -->
-                            <div class="p-3 rounded-3 bg-white border mb-3">
-                                <div class="fw-bold text-success small mb-2">
-                                    <i class="bi bi-shield-lock-fill me-1"></i>1B. Tài khoản Admin cụm Router AirPro UTM (6 phòng: 5.1, 5.3, 6.1, 6.2, 6.5, 6.6):
-                                </div>
-                                <div class="row g-2">
-                                    <div class="col-12 col-md-4">
-                                        <label class="form-label text-muted fw-bold mb-1" style="font-size: 0.73rem;">Username AirPro</label>
-                                        <input type="text" class="form-control form-control-sm fw-semibold" name="airpro_admin_user" value="{{ dashboard_stats['airpro_admin_user'] or 'admin' }}" required>
-                                    </div>
-                                    <div class="col-12 col-md-5">
-                                        <label class="form-label text-muted fw-bold mb-1 d-flex justify-content-between align-items-center" style="font-size: 0.73rem;">
-                                            <span>Password AirPro</span>
-                                            {% if dashboard_stats['airpro_admin_pass_set'] %}
-                                            <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.65rem;">Đã lưu (Mã hóa)</span>
-                                            {% endif %}
-                                        </label>
-                                        <input type="password" class="form-control form-control-sm fw-semibold" name="airpro_admin_pass" value="" autocomplete="new-password" placeholder="{{ '•••••••• (Để trống nếu giữ nguyên)' if dashboard_stats['airpro_admin_pass_set'] else 'Nhập mật khẩu AirPro...' }}">
-                                    </div>
-                                    <div class="col-12 col-md-3">
-                                        <label class="form-label text-muted fw-bold mb-1" style="font-size: 0.73rem;">Port HTTP mặc định</label>
-                                        <input type="number" class="form-control form-control-sm fw-semibold" name="airpro_default_port" value="{{ dashboard_stats['airpro_default_port'] or 80 }}" required>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Khung 2: Địa chỉ IP WAN, Port & Dòng thiết bị của từng phòng -->
-                            <div class="p-3 rounded-3 bg-white border">
-                                <div class="fw-bold text-primary small mb-2">
-                                    <i class="bi bi-hdd-network me-1"></i>2. Địa chỉ IP WAN Remote, Cổng Web &amp; Model từng phòng:
-                                </div>
-                                <div class="table-responsive">
-                                    <table class="table table-sm align-middle mb-0" style="font-size: 0.76rem;">
-                                        <thead class="table-light">
-                                            <tr>
-                                                <th>Phòng</th>
-                                                <th>Địa chỉ IP WAN Remote</th>
-                                                <th style="width: 110px;">Port (80/443)</th>
-                                                <th style="width: 190px;">Dòng Router (Model)</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {% for rc in dashboard_stats['room_live_cards'] %}
-                                            <tr>
-                                                <td class="fw-bold text-dark">Phòng {{ rc['room'] }}</td>
-                                                <td>
-                                                    <input type="text" class="form-control form-control-sm fw-semibold text-primary" name="ip_{{ rc['room'] }}" value="{{ rc['target_ip'] }}" required>
-                                                </td>
-                                                <td>
-                                                    <input type="number" class="form-control form-control-sm" name="port_{{ rc['room'] }}" value="{{ rc['https_port'] or (80 if rc['router_model'] == 'AIRPRO' else 443) }}" required>
-                                                </td>
-                                                <td>
-                                                    <select class="form-select form-select-sm" name="model_{{ rc['room'] }}">
-                                                        <option value="AIRPRO" {% if rc['router_model'] == 'AIRPRO' %}selected{% endif %}>AirPro UTM (HTTP)</option>
-                                                        <option value="GCC6010" {% if rc['router_model'] == 'GCC6010' %}selected{% endif %}>Grandstream GCC6010</option>
-                                                        <option value="GWN7062G" {% if rc['router_model'] == 'GWN7062G' %}selected{% endif %}>Grandstream GWN7062G</option>
-                                                    </select>
-                                                </td>
-                                            </tr>
-                                            {% endfor %}
-                                        </tbody>
-                                    </table>
-                                </div>
-                                <div class="text-muted mt-2" style="font-size: 0.72rem;">
-                                    💡 <strong>Lưu ý:</strong> Giao diện Web của <strong>AirPro</strong> có mã CAPTCHA ở màn hình đăng nhập nên hệ thống tự động giám sát Ping + Port HTTP; nếu muốn đọc sâu băng thông &amp; ARP trên AirPro, hãy bật <strong>SNMPv2c</strong> trong mục cài đặt của AirPro.
-                                </div>
-                            </div>
-                        </div>
-                        <div class="modal-footer bg-white py-2 px-4">
-                            <button type="button" class="btn btn-sm btn-light" data-bs-dismiss="modal">Đóng</button>
-                            <button type="submit" class="btn btn-sm btn-primary fw-bold px-4">
-                                <i class="bi bi-check2-circle me-1"></i>Lưu cấu hình 8 Router
-                            </button>
-                        </div>
-                    </form>
-                </div>
-            </div>
         </div>
 
         <!-- HÀNG 3: BIỂU ĐỒ PHÂN BỔ CA HỌC & LỊCH TRỰC MỞ/KHÓA CỬA HÔM NAY -->
@@ -636,6 +426,455 @@
                                 Tất cả 8 phòng đều có lịch học (Mở 100%)
                             </div>
                         {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- TAB ROUTER: GIÁM SÁT 8 ROUTER LAB (6 AIRPRO + 2 GCC6010) -->
+    <div class="tab-pane fade {% if active_tab in ('router', 'network') %}show active{% endif %} admin-wrapper-font" id="router" role="tabpanel">
+        <!-- [#QTTB-03] HÀNG 2: TRUNG TÂM GIÁM SÁT 8 ROUTER GRANDSTREAM (GCC6010 & GWN7062G) -->
+        <div class="dash-section-card mb-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <h6 class="fw-bold mb-0 text-dark">
+                        <i class="bi bi-router-fill text-primary me-1"></i>Trung tâm Giám sát Router Lab
+                    </h6>
+                    <div class="text-muted" style="font-size: 0.74rem;" id="netSyncStatusText">
+                        Giao thức: <strong>WebSocket Realtime (Port 443) + Ping WAN</strong> • Cập nhật lúc:
+                        <span id="lastNetUpdateLabel" class="fw-semibold text-primary">{{ dashboard_stats['last_net_update'] or 'Vừa xong' }}</span>
+                    </div>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-primary fw-bold py-1 px-2.5" style="font-size: 0.75rem;" onclick="openRouterConfigModal()">
+                        <i class="bi bi-gear-fill me-1"></i>Cấu hình IP WAN / Port / Account
+                    </button>
+                    <button type="button" class="btn btn-sm btn-success fw-bold py-1 px-2.5" style="font-size: 0.75rem;" id="btnPingNow" onclick="triggerPingNow()">
+                        <i class="bi bi-arrow-repeat me-1"></i>Quét Realtime 8 Router
+                    </button>
+                </div>
+            </div>
+
+            <!-- Lưới 8 Thẻ Router Phòng máy (Lớp 1) -->
+            <div class="room-status-grid" id="roomStatusGrid">
+                {% for rc in dashboard_stats['room_live_cards'] %}
+                {% set safe_id = rc['room']|replace('.', '_') %}
+                {% set is_off = (rc['net_status'] == 'offline') %}
+                {% set r_state = rc['room_state'] or 'wan_ping_only' %}
+                <div class="room-node {% if is_off %}status-offline{% elif r_state == 'closed_cb_off' %}status-warn{% else %}status-online{% endif %} p-2.5"
+                     id="room-node-{{ safe_id }}"
+                     data-room="{{ rc['room'] }}"
+                     style="cursor: pointer; transition: transform 0.15s ease, box-shadow 0.15s ease;"
+                     onclick="openRouterDetailModal('{{ rc['room'] }}')">
+                    <!-- Hàng 1: Tên Phòng + Model Badge -->
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <div class="d-flex align-items-center gap-1">
+                            <strong style="font-size: 0.9rem; color: #0F172A;">Phòng {{ rc['room'] }}</strong>
+                            <span class="badge bg-dark text-info fw-semibold" style="font-size: 0.63rem;" id="room-model-{{ safe_id }}">{{ rc['router_model'] }}</span>
+                        </div>
+                        <span class="ping-pill {% if is_off %}ping-err{% elif r_state == 'closed_cb_off' %}ping-warn{% else %}ping-ok{% endif %}" id="room-ping-{{ safe_id }}">
+                            {% if is_off %}Offline{% else %}{{ rc['ping_ms'] or 12 }}ms{% endif %}
+                        </span>
+                    </div>
+
+                    <!-- Hàng 2: Nhãn Trạng thái thông minh (4 mức) -->
+                    <div class="mb-1.5">
+                        <span id="room-state-badge-{{ safe_id }}"
+                              class="badge w-100 text-start py-1 px-2 fw-semibold text-wrap lh-sm {% if r_state == 'open_active' %}bg-success-subtle text-success border border-success-subtle{% elif r_state == 'closed_cb_off' %}bg-warning-subtle text-warning-emphasis border border-warning-subtle{% elif r_state == 'offline' %}bg-danger-subtle text-danger border border-danger-subtle{% else %}bg-info-subtle text-info-emphasis border border-info-subtle{% endif %}"
+                              style="font-size: 0.7rem;">
+                            ● {{ rc['room_state_label'] }}
+                        </span>
+                    </div>
+
+                    <!-- Hàng 3: IP WAN & IP LAN -->
+                    <div class="text-muted text-break lh-sm mb-1" style="font-size: 0.69rem;" id="room-ip-{{ safe_id }}">
+                        WAN: <strong class="text-dark">{{ rc['target_ip'] }}:{{ rc['https_port'] }}</strong> • LAN: <span class="text-secondary">{{ rc['lan_ip'] }}</span>
+                    </div>
+
+                    <!-- Hàng 4: Băng thông Down/Up & Thiết bị -->
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-1" style="font-size: 0.71rem;" id="room-bw-{{ safe_id }}">
+                        <span class="fw-semibold text-teal" style="color: #0F766E;">
+                            ⬇ {{ rc['rx_rate_str'] }} | ⬆ {{ rc['tx_rate_str'] }}
+                        </span>
+                        <span class="text-muted" style="font-size: 0.67rem;" id="room-clients-{{ safe_id }}">
+                            PC: <strong>{{ rc['online_clients'] }}</strong> (ARP: {{ rc['arp_count'] }})
+                        </span>
+                    </div>
+
+                    <!-- Hàng 5: Thông tin Ca học / Môn / Thời gian sử dụng + Chi tiết -->
+                    <div class="d-flex justify-content-between align-items-center pt-1 border-top gap-1" style="font-size: 0.68rem;">
+                        {% set ls = rc.get('live_session') or {} %}
+                        <span class="text-muted text-truncate" id="room-sys-{{ safe_id }}">
+                            {% if ls.get('subject_name') %}
+                                {{ ls['ca_label'] }} • {{ ls['subject_name'] }}{% if ls.get('department') %} ({{ ls['department'] }}){% endif %} • {{ ls['active_duration_str'] }}
+                            {% elif rc['cpu_usage'] or rc['mem_usage'] %}
+                                CPU {{ rc['cpu_usage'] }}% • RAM {{ rc['mem_usage'] }}% • {{ rc['temp_c'] }}°C
+                            {% else %}
+                                {{ ls.get('ca_label') or rc['activity_label'] }} • {{ ls.get('active_duration_str', '0 phút') }}
+                            {% endif %}
+                        </span>
+                        <span class="text-primary fw-bold flex-shrink-0" style="font-size: 0.68rem;">
+                            Chi tiết &raquo;
+                        </span>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+
+    </div>
+
+    <!-- TAB QUẢN LÝ THIẾT BỊ: KHO & TUỔI THỌ THIẾT BỊ (2 PHẦN: ĐANG DÙNG & KHO DỰ PHÒNG) -->
+    <div class="tab-pane fade {% if active_tab in ('equipment', 'devices') %}show active{% endif %} admin-wrapper-font" id="equipment" role="tabpanel">
+        {% set eq_view = request.args.get('eq_view', 'all') %}
+        <!-- KPI Tóm tắt Kho & Tuổi thọ Thiết bị -->
+        <div class="row g-3 mb-3">
+            <div class="col-6 col-xl-3">
+                <div class="kpi-card p-3 rounded-4 border shadow-sm h-100">
+                    <div class="text-muted small fw-semibold"><i class="bi bi-pc-display text-primary me-1"></i>Thiết bị đang dùng</div>
+                    <div class="fs-4 fw-bold mt-1">{{ equipment_data['in_use_total_qty'] }} <span class="fs-6 fw-normal text-muted">thiết bị ({{ equipment_data['in_use']|length }} mục)</span></div>
+                </div>
+            </div>
+            <div class="col-6 col-xl-3">
+                <div class="kpi-card p-3 rounded-4 border shadow-sm h-100">
+                    <div class="text-muted small fw-semibold"><i class="bi bi-hourglass-split text-warning me-1"></i>Sắp hết / Quá hạn tuổi thọ</div>
+                    <div class="fs-4 fw-bold mt-1 {% if equipment_data['expiring_count'] > 0 %}text-danger{% else %}text-success{% endif %}">{{ equipment_data['expiring_count'] }} <span class="fs-6 fw-normal text-muted">mục cần thay</span></div>
+                </div>
+            </div>
+            <div class="col-6 col-xl-3">
+                <div class="kpi-card p-3 rounded-4 border shadow-sm h-100">
+                    <div class="text-muted small fw-semibold"><i class="bi bi-box-seam text-teal me-1"></i>Kho thiết bị dự phòng</div>
+                    <div class="fs-4 fw-bold mt-1">{{ equipment_data['spare_total_qty'] }} <span class="fs-6 fw-normal text-muted">tồn kho ({{ equipment_data['spare']|length }} loại)</span></div>
+                </div>
+            </div>
+            <div class="col-6 col-xl-3">
+                <div class="kpi-card p-3 rounded-4 border shadow-sm h-100">
+                    <div class="text-muted small fw-semibold"><i class="bi bi-exclamation-octagon text-danger me-1"></i>Cảnh báo sắp hết kho</div>
+                    <div class="fs-4 fw-bold mt-1 {% if equipment_data['low_stock_count'] > 0 %}text-danger{% else %}text-success{% endif %}">{{ equipment_data['low_stock_count'] }} <span class="fs-6 fw-normal text-muted">loại dưới ngưỡng</span></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- PHẦN 1: THIẾT BỊ ĐANG DÙNG TẠI 8 PHÒNG MÁY (THEO DÕI TUỔI THỌ) -->
+        <div class="dash-section-card mb-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <h6 class="fw-bold mb-0"><i class="bi bi-cpu-fill text-primary me-1"></i>1. Thiết bị Đang Dùng tại 8 Phòng máy (Theo dõi Tuổi thọ)</h6>
+                    <div class="text-muted small">Theo dõi Router, Switch, Máy tính, Máy chiếu, UPS gắn tại từng phòng — tự động cảnh báo khi đạt ≥ 80% vòng đời</div>
+                </div>
+                {% if is_super_admin %}
+                <button class="btn btn-sm btn-primary fw-bold rounded-3 px-3" type="button" data-bs-toggle="collapse" data-bs-target="#collapseAddInUse">
+                    <i class="bi bi-plus-circle me-1"></i>Thêm thiết bị đang dùng
+                </button>
+                {% endif %}
+            </div>
+
+            {% if is_super_admin %}
+            <div class="collapse mb-3" id="collapseAddInUse">
+                <form action="{{ url_for('admin_add_equipment') }}" method="POST" class="p-3 rounded-3 border bg-light row g-2 align-items-end">
+                    <input type="hidden" name="mode" value="in_use">
+                    <div class="col-6 col-md-2">
+                        <label class="form-label small fw-bold mb-1">Phòng</label>
+                        <select name="room" class="form-select form-select-sm">
+                            {% for rm in rooms %}<option value="P.{{ rm }}">Phòng {{ rm }}</option>{% endfor %}
+                            <option value="Tủ Rack B4.2">Tủ Rack B4.2</option>
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <label class="form-label small fw-bold mb-1">Loại thiết bị</label>
+                        <select name="category" class="form-select form-select-sm">
+                            <option>Router</option><option>Switch</option><option>PC Sinh viên</option><option>PC Giảng viên</option>
+                            <option>Máy chiếu</option><option>Màn hình</option><option>UPS</option><option>Khác</option>
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-3">
+                        <label class="form-label small fw-bold mb-1">Tên / Model thiết bị *</label>
+                        <input type="text" name="name" class="form-control form-control-sm" placeholder="VD: Router AirPro AP-EG320" required>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <label class="form-label small fw-bold mb-1">Serial / Mã TS</label>
+                        <input type="text" name="serial_code" class="form-control form-control-sm" placeholder="VD: SN-2024-01">
+                    </div>
+                    <div class="col-3 col-md-1">
+                        <label class="form-label small fw-bold mb-1">SL</label>
+                        <input type="number" name="quantity" class="form-control form-control-sm" value="1" min="1">
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <label class="form-label small fw-bold mb-1">Ngày mua / lắp</label>
+                        <input type="date" name="purchase_date" class="form-control form-control-sm">
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <label class="form-label small fw-bold mb-1">Tuổi thọ (năm)</label>
+                        <input type="number" step="0.5" name="lifespan_years" class="form-control form-control-sm" value="5" min="0.5">
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <label class="form-label small fw-bold mb-1">Tình trạng</label>
+                        <select name="status" class="form-select form-select-sm">
+                            <option value="good">Đang dùng tốt</option>
+                            <option value="maintenance">Đang bảo trì</option>
+                            <option value="broken">Hỏng / Chờ thay</option>
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label class="form-label small fw-bold mb-1">Ghi chú</label>
+                        <textarea name="notes" rows="1" class="form-control form-control-sm auto-grow" placeholder="Vị trí lắp đặt, nhà cung cấp, bảo hành..."></textarea>
+                    </div>
+                    <div class="col-12 col-md-2">
+                        <button type="submit" class="btn btn-sm btn-success fw-bold w-100"><i class="bi bi-check2 me-1"></i>Lưu thiết bị</button>
+                    </div>
+                </form>
+            </div>
+            {% endif %}
+
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 small">
+                    <thead>
+                        <tr>
+                            <th>Phòng</th>
+                            <th>Loại</th>
+                            <th>Tên / Model &amp; Serial</th>
+                            <th class="text-center">SL</th>
+                            <th class="text-center">Ngày lắp / Tuổi thọ</th>
+                            <th>Vòng đời sử dụng</th>
+                            <th class="text-center">Tình trạng</th>
+                            {% if is_super_admin %}<th class="text-center">Thao tác</th>{% endif %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% if equipment_data['in_use'] %}
+                        {% for eq in equipment_data['in_use'] %}
+                        <tr>
+                            <td class="fw-bold text-nowrap">{{ eq['room'] }}</td>
+                            <td class="text-nowrap"><span class="badge bg-info-subtle text-info-emphasis border">{{ eq['category'] }}</span></td>
+                            <td>
+                                <div class="fw-semibold">{{ eq['name'] }}</div>
+                                {% if eq['serial_code'] %}<div class="text-muted" style="font-size:0.74rem;">SN: {{ eq['serial_code'] }}</div>{% endif %}
+                                {% if eq['notes'] %}<div class="text-muted preserve-newlines" style="font-size:0.74rem;">{{ eq['notes'] }}</div>{% endif %}
+                            </td>
+                            <td class="text-center fw-bold">{{ eq['quantity'] }}</td>
+                            <td class="text-center text-nowrap">
+                                <div>{{ eq['purchase_date'] or 'Chưa nhập' }}</div>
+                                <div class="text-muted" style="font-size:0.73rem;">Định mức: {{ eq['lifespan_years'] }} năm</div>
+                            </td>
+                            <td style="min-width: 155px;">
+                                {% if eq['age_years'] is not none %}
+                                <div class="d-flex justify-content-between" style="font-size:0.73rem;">
+                                    <span>Đã dùng: <strong>{{ eq['age_years'] }}n</strong></span>
+                                    <span>{% if eq['remaining_years'] <= 0 %}<strong class="text-danger">Quá hạn</strong>{% else %}Còn {{ eq['remaining_years'] }}n{% endif %}</span>
+                                </div>
+                                <div class="progress mt-1" style="height: 6px;">
+                                    <div class="progress-bar {% if eq['life_status'] == 'expired' %}bg-danger{% elif eq['life_status'] == 'expiring' %}bg-warning{% else %}bg-success{% endif %}" style="width: {{ eq['life_pct'] }}%;"></div>
+                                </div>
+                                {% else %}
+                                <span class="text-muted fst-italic" style="font-size:0.74rem;">Chưa có ngày mua</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-center text-nowrap">
+                                {% if eq['status'] == 'broken' %}
+                                    <span class="badge bg-danger-subtle text-danger border rounded-pill">Hỏng / Chờ thay</span>
+                                {% elif eq['status'] == 'maintenance' %}
+                                    <span class="badge bg-warning-subtle text-warning-emphasis border rounded-pill">Đang bảo trì</span>
+                                {% elif eq['life_status'] == 'expired' %}
+                                    <span class="badge bg-danger-subtle text-danger border rounded-pill">Quá hạn tuổi thọ</span>
+                                {% elif eq['life_status'] == 'expiring' %}
+                                    <span class="badge bg-warning-subtle text-warning-emphasis border rounded-pill">Sắp hết tuổi thọ</span>
+                                {% else %}
+                                    <span class="badge bg-success-subtle text-success border rounded-pill">Đang dùng tốt</span>
+                                {% endif %}
+                            </td>
+                            {% if is_super_admin %}
+                            <td class="text-center text-nowrap">
+                                <form action="{{ url_for('admin_delete_equipment', asset_id=eq['id']) }}" method="POST" class="d-inline" onsubmit="return confirm('Xóa thiết bị này?');">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2" title="Xóa"><i class="bi bi-trash"></i></button>
+                                </form>
+                            </td>
+                            {% endif %}
+                        </tr>
+                        {% endfor %}
+                        {% else %}
+                        <tr><td colspan="8" class="text-center text-muted py-4">Chưa có thiết bị đang dùng nào được nhập. Bấm <strong>"Thêm thiết bị đang dùng"</strong> ở góc trên để bắt đầu theo dõi tuổi thọ Router, Switch, PC...</td></tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- PHẦN 2: KHO THIẾT BỊ DỰ PHÒNG (NHẬP / XUẤT KHO & CẢNH BÁO SẮP HẾT) -->
+        <div class="dash-section-card mb-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <h6 class="fw-bold mb-0"><i class="bi bi-box-seam-fill text-teal me-1"></i>2. Kho Thiết bị Dự phòng (Nhập / Xuất kho &amp; Cảnh báo Sắp hết)</h6>
+                    <div class="text-muted small">Theo dõi số lượng tồn kho linh kiện/thiết bị thay thế — tự động báo đỏ khi tồn kho ≤ ngưỡng cảnh báo</div>
+                </div>
+                {% if is_super_admin %}
+                <button class="btn btn-sm btn-success fw-bold rounded-3 px-3" type="button" data-bs-toggle="collapse" data-bs-target="#collapseAddSpare">
+                    <i class="bi bi-box-arrow-in-down me-1"></i>Nhập mới vào kho dự phòng
+                </button>
+                {% endif %}
+            </div>
+
+            {% if is_super_admin %}
+            <div class="collapse mb-3" id="collapseAddSpare">
+                <form action="{{ url_for('admin_add_equipment') }}" method="POST" class="p-3 rounded-3 border bg-light row g-2 align-items-end">
+                    <input type="hidden" name="mode" value="spare">
+                    <input type="hidden" name="room" value="Kho QTTB">
+                    <div class="col-6 col-md-2">
+                        <label class="form-label small fw-bold mb-1">Loại thiết bị</label>
+                        <select name="category" class="form-select form-select-sm">
+                            <option>Router</option><option>Switch</option><option>Chuột / Bàn phím</option><option>Cáp mạng / Nguồn</option>
+                            <option>RAM / SSD</option><option>Màn hình</option><option>UPS</option><option>Khác</option>
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-3">
+                        <label class="form-label small fw-bold mb-1">Tên thiết bị dự phòng *</label>
+                        <input type="text" name="name" class="form-control form-control-sm" placeholder="VD: Chuột Logitech B100, Switch 24P..." required>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <label class="form-label small fw-bold mb-1">Mã kho / Serial</label>
+                        <input type="text" name="serial_code" class="form-control form-control-sm" placeholder="VD: KHO-SW-01">
+                    </div>
+                    <div class="col-6 col-md-1">
+                        <label class="form-label small fw-bold mb-1">SL nhập</label>
+                        <input type="number" name="quantity" class="form-control form-control-sm" value="5" min="0">
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <label class="form-label small fw-bold mb-1">Cảnh báo khi ≤</label>
+                        <input type="number" name="min_stock" class="form-control form-control-sm" value="2" min="0">
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <label class="form-label small fw-bold mb-1">Ngày nhập kho</label>
+                        <input type="date" name="purchase_date" class="form-control form-control-sm">
+                    </div>
+                    <div class="col-12 col-md-10">
+                        <label class="form-label small fw-bold mb-1">Ghi chú nhập kho</label>
+                        <textarea name="notes" rows="1" class="form-control form-control-sm auto-grow" placeholder="Vị trí tủ kho, đợt mua sắm..."></textarea>
+                    </div>
+                    <div class="col-12 col-md-2">
+                        <button type="submit" class="btn btn-sm btn-success fw-bold w-100"><i class="bi bi-check2 me-1"></i>Nhập kho</button>
+                    </div>
+                </form>
+            </div>
+            {% endif %}
+
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 small">
+                    <thead>
+                        <tr>
+                            <th>Loại</th>
+                            <th>Tên thiết bị dự phòng</th>
+                            <th class="text-center">Số lượng tồn</th>
+                            <th class="text-center">Ngưỡng báo</th>
+                            <th class="text-center">Cảnh báo tồn kho</th>
+                            <th>Nhật ký Nhập / Xuất gần nhất</th>
+                            {% if is_super_admin %}<th class="text-center">Nhập / Xuất nhanh</th>{% endif %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% if equipment_data['spare'] %}
+                        {% for sp in equipment_data['spare'] %}
+                        <tr>
+                            <td class="text-nowrap"><span class="badge bg-info-subtle text-info-emphasis border">{{ sp['category'] }}</span></td>
+                            <td>
+                                <div class="fw-semibold">{{ sp['name'] }}</div>
+                                {% if sp['serial_code'] %}<div class="text-muted" style="font-size:0.73rem;">Mã: {{ sp['serial_code'] }}</div>{% endif %}
+                            </td>
+                            <td class="text-center fs-6 fw-bold {% if sp['stock_status'] == 'out' %}text-danger{% elif sp['stock_status'] == 'low' %}text-warning{% else %}text-success{% endif %}">{{ sp['quantity'] }}</td>
+                            <td class="text-center text-muted">≤ {{ sp['min_stock'] }}</td>
+                            <td class="text-center text-nowrap">
+                                {% if sp['stock_status'] == 'out' %}
+                                    <span class="badge bg-danger-subtle text-danger border rounded-pill px-2.5">Hết kho (0)</span>
+                                {% elif sp['stock_status'] == 'low' %}
+                                    <span class="badge bg-warning-subtle text-warning-emphasis border rounded-pill px-2.5">Sắp hết kho</span>
+                                {% else %}
+                                    <span class="badge bg-success-subtle text-success border rounded-pill px-2.5">Đủ dự phòng</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-muted preserve-newlines" style="max-width: 260px; font-size: 0.74rem;">{{ sp['notes'] or '—' }}</td>
+                            {% if is_super_admin %}
+                            <td class="text-center text-nowrap">
+                                <form action="{{ url_for('admin_adjust_equipment_stock', asset_id=sp['id']) }}" method="POST" class="d-inline-flex align-items-center gap-1">
+                                    <input type="number" name="delta" value="1" min="1" max="999" class="form-control form-control-sm text-center px-1" style="width: 48px;" title="Số lượng nhập/xuất">
+                                    <input type="text" name="note" placeholder="Ghi chú/Phòng..." class="form-control form-control-sm px-2 d-none d-xl-inline-block" style="width: 115px;">
+                                    <button type="submit" name="action" value="in" class="btn btn-sm btn-success py-0 px-2 fw-bold" title="Nhập thêm vào kho">+ Nhập</button>
+                                    <button type="submit" name="action" value="out" class="btn btn-sm btn-warning py-0 px-2 fw-bold" title="Xuất kho dùng cho phòng">- Xuất</button>
+                                </form>
+                                <form action="{{ url_for('admin_delete_equipment', asset_id=sp['id']) }}" method="POST" class="d-inline ms-1" onsubmit="return confirm('Xóa mục kho này?');">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2" title="Xóa"><i class="bi bi-trash"></i></button>
+                                </form>
+                            </td>
+                            {% endif %}
+                        </tr>
+                        {% endfor %}
+                        {% else %}
+                        <tr><td colspan="7" class="text-center text-muted py-4">Kho thiết bị dự phòng đang trống. Bấm <strong>"Nhập mới vào kho dự phòng"</strong> để quản lý tồn kho Router, Switch, Chuột/Phím, Cáp...</td></tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- TAB BÁO CÁO & THỐNG KÊ (TẬP TRUNG TOÀN BỘ BÁO CÁO EXCEL / WORD & CẤU HÌNH 4 CA) -->
+    <div class="tab-pane fade {% if active_tab == 'reports' %}show active{% endif %} admin-wrapper-font" id="reports" role="tabpanel">
+        <div class="row g-3 mb-3">
+            <!-- Khối 1: Báo cáo Tần suất Sử dụng PC (Đề xuất chuyển phòng lý thuyết) -->
+            <div class="col-12 col-lg-7">
+                <div class="dash-section-card h-100">
+                    <h6 class="fw-bold mb-1"><i class="bi bi-pc-display-horizontal text-primary me-1"></i>1. Báo cáo Tần suất Sử dụng PC &amp; Đề xuất Chuyển phòng Lý thuyết</h6>
+                    <p class="text-muted small mb-3">Thống kê độc lập theo từng <strong>Mã lớp học</strong> (chuẩn 40 PC/ca, tự động bỏ ca trống và gộp môn học cả buổi).</p>
+                    <div class="d-flex flex-wrap gap-2 mb-3">
+                        <a href="{{ url_for('export_usage_report', mode='week') }}" class="btn btn-success fw-bold px-3">
+                            <i class="bi bi-file-earmark-excel me-1"></i>Xuất Báo cáo Tuần
+                        </a>
+                        <a href="{{ url_for('export_usage_report', mode='month') }}" class="btn btn-primary fw-bold px-3">
+                            <i class="bi bi-file-earmark-excel me-1"></i>Xuất Báo cáo Tháng
+                        </a>
+                        <a href="{{ url_for('export_usage_report', mode='semester') }}" class="btn btn-outline-info fw-bold px-3">
+                            <i class="bi bi-file-earmark-excel me-1"></i>Xuất Báo cáo Học kỳ
+                        </a>
+                    </div>
+                    <hr class="my-3">
+                    <div class="fw-bold small mb-2"><i class="bi bi-clock-fill text-primary me-1"></i>Cấu hình Khung giờ 4 Ca học (Áp dụng đồng bộ cho TKB &amp; Báo cáo PC)</div>
+                    <form action="{{ url_for('save_ca_time_config') }}" method="POST" class="row g-2 align-items-end">
+                        <input type="hidden" name="return_tab" value="reports">
+                        {% for slot in [1, 2, 3, 4] %}
+                        <div class="col-6 col-md-3">
+                            <label class="form-label text-muted fw-bold mb-1" style="font-size: 0.74rem;">Ca {{ slot }} (BĐ - KT)</label>
+                            <div class="input-group input-group-sm">
+                                <input type="time" class="form-control px-1" name="ca{{ slot }}_start" value="{{ dashboard_stats['ca_times'][slot]['start'] }}" required>
+                                <input type="time" class="form-control px-1" name="ca{{ slot }}_end" value="{{ dashboard_stats['ca_times'][slot]['end'] }}" required>
+                            </div>
+                        </div>
+                        {% endfor %}
+                        <div class="col-12 mt-2">
+                            <button type="submit" class="btn btn-sm btn-primary fw-bold px-3"><i class="bi bi-save me-1"></i>Lưu cấu hình giờ 4 Ca</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Khối 2: Báo cáo TKB Học kỳ, Vận hành Tháng & Nhật ký -->
+            <div class="col-12 col-lg-5">
+                <div class="dash-section-card h-100 d-flex flex-column justify-content-between">
+                    <div>
+                        <h6 class="fw-bold mb-1"><i class="bi bi-journal-text text-teal me-1"></i>2. Báo cáo Khai thác TKB &amp; Vận hành Chuẩn QTTB</h6>
+                        <p class="text-muted small mb-3">Xuất báo cáo tổng hợp gửi lãnh đạo theo mẫu chuẩn Phòng Quản trị Thiết bị.</p>
+                        <div class="d-grid gap-2">
+                            <button type="button" class="btn btn-primary fw-bold text-start d-flex justify-content-between align-items-center" data-bs-toggle="modal" data-bs-target="#exportReportModal">
+                                <span><i class="bi bi-file-earmark-spreadsheet me-2"></i>Báo cáo Khai thác TKB Học kỳ / Tháng (Excel &amp; Word)</span>
+                                <i class="bi bi-chevron-right"></i>
+                            </button>
+                            <a href="{{ url_for('export_monthly_report_excel') }}" class="btn btn-outline-success fw-bold text-start d-flex justify-content-between align-items-center">
+                                <span><i class="bi bi-file-earmark-excel me-2"></i>Tải nhanh Báo cáo Vận hành Tháng hiện tại (.xlsx)</span>
+                                <i class="bi bi-download"></i>
+                            </a>
+                            <a href="{{ url_for('export_monthly_report_word') }}" class="btn btn-outline-info fw-bold text-start d-flex justify-content-between align-items-center">
+                                <span><i class="bi bi-file-earmark-word me-2"></i>Tải nhanh Báo cáo Tóm tắt Tháng (.docx)</span>
+                                <i class="bi bi-download"></i>
+                            </a>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -757,10 +996,10 @@
                     <div class="mobile-action-meta bg-light p-2 rounded-3 mb-2 border" style="font-size: 0.78rem;">
                         <em>{{ req['purpose'] }}</em>
                         {% if req['software_required'] %}
-                            <div class="text-danger fw-semibold mt-1">Phần mềm: {{ req['software_required'] }}</div>
+                            <div class="text-danger fw-semibold mt-1 preserve-newlines">Phần mềm: {{ req['software_required'] }}</div>
                         {% endif %}
                         {% if req['admin_note'] %}
-                            <div class="text-dark fw-semibold mt-1">Phản hồi QTTB: {{ req['admin_note'] }}</div>
+                            <div class="text-dark fw-semibold mt-1 preserve-newlines">Phản hồi QTTB: {{ req['admin_note'] }}</div>
                         {% endif %}
                         {% if req['created_at'] %}
                             <div class="text-muted mt-1" style="font-size: 0.7rem;">Gửi lúc: {{ req['created_at'] | vn_datetime }}</div>
@@ -1163,7 +1402,7 @@
                                 </td>
                                 <td class="pe-3 small text-muted" style="max-width: 210px;">
                                     {% if row['notes'] %}
-                                        <span class="text-dark">{{ row['notes'] }}</span>
+                                        <span class="text-dark preserve-newlines">{{ row['notes'] }}</span>
                                     {% else %}
                                         <span class="text-muted opacity-50">—</span>
                                     {% endif %}
@@ -1504,9 +1743,9 @@
                     </div>
                     <div class="mobile-action-meta">
                         <span class="badge bg-secondary bg-opacity-10 text-secondary border me-1 text-wrap text-start">{{ issue.issue_category }}</span>
-                        <span class="text-danger fw-semibold">{{ issue.description }}</span>
+                        <span class="text-danger fw-semibold preserve-newlines">{{ issue.description }}</span>
                         {% if issue.admin_note %}
-                            <div class="text-dark fw-semibold mt-1 small">Phản hồi QTTB: {{ issue.admin_note }}</div>
+                            <div class="text-dark fw-semibold mt-1 small preserve-newlines">Phản hồi QTTB: {{ issue.admin_note }}</div>
                         {% endif %}
                     </div>
                     <div class="d-flex justify-content-between align-items-center pt-2 border-top gap-2 mt-2">
@@ -1593,7 +1832,7 @@
                                 </span>
                             </td>
                             <td>
-                                <div class="small text-break">{{ issue.description }}</div>
+                                <div class="small text-break preserve-newlines">{{ issue.description }}</div>
                                 {% if issue.admin_note %}
                                     <div class="alert alert-info py-1 px-2 mt-1 mb-0 small" style="font-size: 0.72rem;">
                                         <i class="bi bi-chat-dots me-1"></i><strong>QTTB:</strong> {{ issue.admin_note }}
@@ -1726,7 +1965,7 @@
                                 <label class="form-label small fw-bold text-dark mb-1">
                                     Thông báo hiển thị cho Giảng viên khi Cổng bị khóa:
                                 </label>
-                                <textarea class="form-control bg-white" name="booking_disabled_notice" id="bookingDisabledNotice" rows="3"
+                                <textarea class="form-control bg-white auto-grow" name="booking_disabled_notice" id="bookingDisabledNotice" rows="3"
                                           placeholder="Nhập thông báo gửi đến Thầy/Cô khi cổng đăng ký tạm khóa...">{{ booking_status_cfg['notice'] if booking_status_cfg else 'Hệ thống đang tạm khóa đăng ký mượn phòng để Quản trị viên sắp xếp Thời khóa biểu. Quý Thầy/Cô vui lòng quay lại sau!' }}</textarea>
                                 <div class="text-muted mt-1 small" style="font-size: 0.74rem;">
                                     * Thông báo này sẽ hiển thị trang trọng trên trang Đăng ký khi Giảng viên truy cập lúc cổng đang khóa.
@@ -1802,7 +2041,7 @@
                                             <input type="email" name="email" class="form-control form-control-sm" placeholder="VD: canbo@hcmus.edu.vn" required>
                                         </div>
                                         <div class="col-12 col-sm-6">
-                                            <input type="text" name="note" class="form-control form-control-sm" placeholder="Ghi chú (Họ tên / Bộ phận)">
+                                            <textarea name="note" rows="1" class="form-control form-control-sm auto-grow" placeholder="Ghi chú (Họ tên / Bộ phận)"></textarea>
                                         </div>
                                         <div class="col-12 d-flex justify-content-end mt-2">
                                             <button type="submit" class="btn btn-sm btn-primary fw-bold px-3">
@@ -2260,7 +2499,7 @@
                                         <input type="email" class="form-control form-control-sm" name="email" placeholder="Email cần khóa..." required>
                                     </div>
                                     <div class="col-sm-4">
-                                        <input type="text" class="form-control form-control-sm" name="reason" placeholder="Lý do (VD: Spam)">
+                                        <textarea rows="1" class="form-control form-control-sm auto-grow" name="reason" placeholder="Lý do (VD: Spam)"></textarea>
                                     </div>
                                     <div class="col-sm-3">
                                         <button type="submit" class="btn btn-sm btn-danger w-100 fw-bold">
@@ -2283,7 +2522,7 @@
                                                 {% for bu in blocked_users %}
                                                 <tr>
                                                     <td><strong class="text-danger">{{ bu['email'] }}</strong></td>
-                                                    <td class="text-secondary">{{ bu['reason'] or '—' }}</td>
+                                                    <td class="text-secondary preserve-newlines">{{ bu['reason'] or '—' }}</td>
                                                     <td class="text-muted font-monospace" style="font-size: 0.71rem;">{{ bu['blocked_at'] }}</td>
                                                     <td class="text-end text-nowrap">
                                                         <form action="{{ url_for('unblock_user_account', block_id=bu['id']) }}" method="POST" class="d-inline">
@@ -2419,7 +2658,7 @@
                     {% if req['reason'] or req['admin_note'] %}
                     <div class="mobile-action-meta bg-light p-2 rounded-3 mb-2 border" style="font-size: 0.78rem;">
                         {% if req['reason'] %}Lịch học bù / Lý do: <em>{{ req['reason'] }}</em>{% endif %}
-                        {% if req['admin_note'] %}<div class="text-dark fw-semibold mt-1">Phản hồi QTTB: {{ req['admin_note'] }}</div>{% endif %}
+                        {% if req['admin_note'] %}<div class="text-dark fw-semibold mt-1 preserve-newlines">Phản hồi QTTB: {{ req['admin_note'] }}</div>{% endif %}
                     </div>
                     {% endif %}
                     <div class="d-flex justify-content-between align-items-center pt-2 border-top gap-2 mt-2">
@@ -2506,7 +2745,7 @@
                                 <span class="badge bg-light text-dark border mt-0.5">{{ req['period'] }}</span>
                             </td>
                             <td>
-                                <div class="small text-break">{{ req['reason'] }}</div>
+                                <div class="small text-break preserve-newlines">{{ req['reason'] }}</div>
                                 {% if req['admin_note'] %}
                                     <div class="alert alert-info py-1 px-2 mt-1 mb-0 small" style="font-size: 0.72rem;">
                                         <i class="bi bi-chat-dots me-1"></i><strong>QTTB:</strong> {{ req['admin_note'] }}
@@ -2770,7 +3009,7 @@
                     {% if r['start_time'] and r['end_time'] %}
                         <div><strong>Khung giờ:</strong> {{ r['start_time'] }} - {{ r['end_time'] }}</div>
                     {% endif %}
-                    <div class="text-secondary small mt-1"><strong>Nội dung:</strong> {{ r['purpose'] or 'Không có' }}</div>
+                    <div class="text-secondary small mt-1 preserve-newlines"><strong>Nội dung:</strong> {{ r['purpose'] or 'Không có' }}</div>
                 </div>
                 <div class="d-flex justify-content-between align-items-center pt-2 border-top gap-2">
                     <form method="POST" action="{{ url_for('toggle_overtime_status', ot_id=r['id'], ot_month=ot_data['selected_month']) }}" class="m-0 flex-grow-1">
@@ -3335,6 +3574,245 @@
 
 
 <!-- ========================================== -->
+
+        <!-- [#QTTB-03] LỚP 2: MODAL CHI TIẾT ROUTER & DANH SÁCH MÁY (COMPUTER NAME TỪ DHCP) -->
+        <div class="modal fade" id="routerDetailModal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+                <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+                    <div class="modal-header text-white py-2.5 px-3 px-md-4" style="background: linear-gradient(135deg, #0F172A 0%, #0F2942 100%);">
+                        <div>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge bg-primary" style="font-size: 0.68rem;" id="rdModalModelBadge">GCC6010</span>
+                                <h6 class="modal-title fw-bold mb-0" id="rdModalTitle">CHI TIẾT ROUTER PHÒNG 5.2</h6>
+                            </div>
+                            <small class="text-white-50" style="font-size: 0.73rem;" id="rdModalSub">WAN: 10.29.37.54:443 • LAN: 192.168.54.1/24</small>
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            <button type="button" class="btn btn-sm btn-outline-info py-1 px-2.5 fw-bold" style="font-size: 0.73rem;" id="rdBtnScanSingle" onclick="scanSingleRouterFromModal()">
+                                <i class="bi bi-arrow-clockwise me-1"></i>Làm mới phòng này
+                            </button>
+                            {% if is_super_admin %}
+                            <button type="button" class="btn btn-sm btn-danger py-1 px-2.5 fw-bold" style="font-size: 0.73rem;" id="rdBtnReboot" onclick="triggerRebootRouterFromModal()">
+                                <i class="bi bi-power me-1"></i>Reboot Router
+                            </button>
+                            {% endif %}
+                            <button type="button" class="btn-close btn-close-white ms-1" data-bs-dismiss="modal" aria-label="Close"></button>
+                        </div>
+                    </div>
+                    <div class="modal-body p-3 bg-light">
+                        <div class="row g-3">
+                            <!-- Cột trái: Sơ đồ Cổng Vật Lý & Thông số Phần cứng -->
+                            <div class="col-12 col-lg-5">
+                                <div class="card border-0 shadow-sm rounded-3 mb-3">
+                                    <div class="card-body p-3">
+                                        <div class="fw-bold text-dark mb-1" style="font-size: 0.84rem;">
+                                            <i class="bi bi-ethernet text-primary me-1"></i>1. Sơ đồ Trạng thái Cổng Vật Lý (get|port info)
+                                        </div>
+                                        <div class="text-muted mb-2" style="font-size: 0.72rem;">
+                                            Giúp nhận biết ngay Switch nội bộ trong phòng đang bật (<span class="text-success fw-bold">UP</span>) hay đã tắt CB phòng (<span class="text-secondary fw-bold">DOWN</span>)
+                                        </div>
+                                        <div id="rdPortsGrid" class="d-flex flex-wrap gap-2 mb-2"></div>
+                                        <div id="rdDiagnosticBox" class="alert alert-warning py-2 px-2.5 mb-0 rounded-3 border-warning" style="font-size: 0.74rem;"></div>
+                                    </div>
+                                </div>
+
+                                <div class="card border-0 shadow-sm rounded-3">
+                                    <div class="card-body p-3">
+                                        <div class="fw-bold text-dark mb-2" style="font-size: 0.84rem;">
+                                            <i class="bi bi-cpu text-primary me-1"></i>2. Thông số Phần cứng &amp; Lưu lượng WAN
+                                        </div>
+                                        <div class="row g-2" id="rdMetricsGrid"></div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Cột phải: Bảng Thiết bị trong phòng (Computer Name từ DHCP + Clients + ARP) -->
+                            <div class="col-12 col-lg-7">
+                                <div class="card border-0 shadow-sm rounded-3 h-100">
+                                    <div class="card-body p-3 d-flex flex-column">
+                                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                            <div>
+                                                <div class="fw-bold text-dark" style="font-size: 0.84rem;">
+                                                    <i class="bi bi-pc-display text-primary me-1"></i>3. Danh sách Máy tính (Lọc theo MAC OUI &amp; Computer Name)
+                                                </div>
+                                                <div class="text-muted" style="font-size: 0.71rem;" id="rdDevicesSummaryLabel">
+                                                    Mặc định chỉ hiển thị PC cố định của phòng máy; bật nút gạt bên cạnh nếu muốn xem thiết bị Wi-Fi/khác
+                                                </div>
+                                            </div>
+                                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                                <div class="form-check form-switch mb-0 d-flex align-items-center gap-1" style="font-size: 0.71rem;">
+                                                    <input class="form-check-input mt-0" type="checkbox" role="switch" id="rdShowOtherDevicesToggle" onchange="renderRouterModalDevices()" style="cursor:pointer;">
+                                                    <label class="form-check-label text-muted fw-semibold" for="rdShowOtherDevicesToggle" style="cursor:pointer;">
+                                                        Hiện thiết bị khác / Wi-Fi (<span id="rdOtherCount">0</span>)
+                                                    </label>
+                                                </div>
+                                                <div class="btn-group btn-group-sm" role="group">
+                                                    <button type="button" class="btn btn-outline-primary active py-0 px-2" style="font-size: 0.72rem;" id="rdFilterAllBtn" onclick="setRouterDeviceFilter('all')">
+                                                        Tất cả (<span id="rdCountAll">0</span>)
+                                                    </button>
+                                                    <button type="button" class="btn btn-outline-primary py-0 px-2" style="font-size: 0.72rem;" id="rdFilterOnlineBtn" onclick="setRouterDeviceFilter('online')">
+                                                        Online (<span id="rdCountOnline">0</span>)
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div class="mb-2">
+                                            <input type="text" id="rdDeviceSearchInput" class="form-control form-control-sm" style="font-size: 0.75rem;" placeholder="🔍 Tìm nhanh theo Computer Name, Địa chỉ IP (VD: 192.168.54.73) hoặc MAC..." oninput="renderRouterModalDevices()">
+                                        </div>
+
+                                        <div class="table-responsive" style="max-height: 335px; overflow-y: auto;">
+                                            <table class="table table-sm table-hover align-middle mb-0" style="font-size: 0.75rem;">
+                                                <thead class="table-dark sticky-top">
+                                                    <tr>
+                                                        <th style="width: 42px;">STT</th>
+                                                        <th>Computer Name</th>
+                                                        <th>Địa chỉ IP LAN</th>
+                                                        <th>Địa chỉ MAC</th>
+                                                        <th>Phân loại</th>
+                                                        <th>Cổng / Nguồn</th>
+                                                        <th class="text-end">Tốc độ / Lưu lượng</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody id="rdDevicesTableBody"></tbody>
+                                            </table>
+                                        </div>
+
+                                        <div class="d-flex flex-wrap align-items-center gap-2 mt-2 pt-2 border-top" style="font-size: 0.73rem;">
+                                            <span class="text-muted fw-bold text-nowrap"><i class="bi bi-hdd-rack me-1 text-primary"></i>OUI MAC PC chuẩn:</span>
+                                            <input type="text" id="rdPcMacOuisInput" class="form-control form-control-sm font-monospace flex-grow-1" style="font-size: 0.72rem; min-width: 190px;" value="{{ dashboard_stats['pc_mac_ouis'] }}" placeholder="VD: 4C:D7:17,00:68:EB,80:E8:2C">
+                                            <button type="button" class="btn btn-sm btn-success fw-bold px-2.5 py-1" style="font-size: 0.72rem;" id="rdBtnSaveOuis" onclick="savePcMacOuisFromModal()">
+                                                <i class="bi bi-check2 me-1"></i>Lưu &amp; Quét lại
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- [#QTTB-03] MODAL CẤU HÌNH NHANH IP WAN / PORT / MODEL / ACCOUNT CHO 8 ROUTER -->
+        <div class="modal fade" id="routerConfigModal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-lg modal-dialog-centered">
+                <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+                    <form action="{{ url_for('save_network_config') }}" method="POST">
+                        <input type="hidden" name="return_tab" value="overview">
+                        <div class="modal-header text-white py-2.5 px-4" style="background: #0F2942;">
+                            <h6 class="modal-title fw-bold mb-0">
+                                <i class="bi bi-sliders me-1 text-info"></i>Cấu hình Kết nối 8 Router (2 GCC6010 &amp; 6 AirPro UTM)
+                            </h6>
+                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                        </div>
+                        <div class="modal-body p-3 p-md-4 bg-light">
+                            <!-- Khung 1A: Tài khoản Admin 1 - Grandstream GCC6010 -->
+                            <div class="p-3 rounded-3 bg-white border mb-2">
+                                <div class="fw-bold text-primary small mb-2">
+                                    <i class="bi bi-key-fill me-1"></i>1A. Tài khoản Admin cụm Grandstream GCC6010 (Phòng 5.2 &amp; 6.3):
+                                </div>
+                                <div class="row g-2">
+                                    <div class="col-12 col-md-4">
+                                        <label class="form-label text-muted fw-bold mb-1" style="font-size: 0.73rem;">Username Admin</label>
+                                        <input type="text" class="form-control form-control-sm fw-semibold" name="router_admin_user" value="{{ dashboard_stats['router_admin_user'] or 'admin' }}" required>
+                                    </div>
+                                    <div class="col-12 col-md-5">
+                                        <label class="form-label text-muted fw-bold mb-1 d-flex justify-content-between align-items-center" style="font-size: 0.73rem;">
+                                            <span>Password Admin</span>
+                                            {% if dashboard_stats['router_admin_pass_set'] %}
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.65rem;">Đã lưu (Mã hóa)</span>
+                                            {% endif %}
+                                        </label>
+                                        <input type="password" class="form-control form-control-sm fw-semibold" name="router_admin_pass" value="" autocomplete="new-password" placeholder="{{ '•••••••• (Để trống nếu giữ nguyên)' if dashboard_stats['router_admin_pass_set'] else 'Nhập mật khẩu GCC6010...' }}">
+                                    </div>
+                                    <div class="col-12 col-md-3">
+                                        <label class="form-label text-muted fw-bold mb-1" style="font-size: 0.73rem;">Port HTTPS mặc định</label>
+                                        <input type="number" class="form-control form-control-sm fw-semibold" name="router_default_port" value="{{ dashboard_stats['router_default_port'] or 443 }}" required>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Khung 1B: Tài khoản Admin 2 - AirPro UTM -->
+                            <div class="p-3 rounded-3 bg-white border mb-3">
+                                <div class="fw-bold text-success small mb-2">
+                                    <i class="bi bi-shield-lock-fill me-1"></i>1B. Tài khoản Admin cụm Router AirPro UTM (6 phòng: 5.1, 5.3, 6.1, 6.2, 6.5, 6.6):
+                                </div>
+                                <div class="row g-2">
+                                    <div class="col-12 col-md-4">
+                                        <label class="form-label text-muted fw-bold mb-1" style="font-size: 0.73rem;">Username AirPro</label>
+                                        <input type="text" class="form-control form-control-sm fw-semibold" name="airpro_admin_user" value="{{ dashboard_stats['airpro_admin_user'] or 'admin' }}" required>
+                                    </div>
+                                    <div class="col-12 col-md-5">
+                                        <label class="form-label text-muted fw-bold mb-1 d-flex justify-content-between align-items-center" style="font-size: 0.73rem;">
+                                            <span>Password AirPro</span>
+                                            {% if dashboard_stats['airpro_admin_pass_set'] %}
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.65rem;">Đã lưu (Mã hóa)</span>
+                                            {% endif %}
+                                        </label>
+                                        <input type="password" class="form-control form-control-sm fw-semibold" name="airpro_admin_pass" value="" autocomplete="new-password" placeholder="{{ '•••••••• (Để trống nếu giữ nguyên)' if dashboard_stats['airpro_admin_pass_set'] else 'Nhập mật khẩu AirPro...' }}">
+                                    </div>
+                                    <div class="col-12 col-md-3">
+                                        <label class="form-label text-muted fw-bold mb-1" style="font-size: 0.73rem;">Port HTTP mặc định</label>
+                                        <input type="number" class="form-control form-control-sm fw-semibold" name="airpro_default_port" value="{{ dashboard_stats['airpro_default_port'] or 80 }}" required>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Khung 2: Địa chỉ IP WAN, Port & Dòng thiết bị của từng phòng -->
+                            <div class="p-3 rounded-3 bg-white border">
+                                <div class="fw-bold text-primary small mb-2">
+                                    <i class="bi bi-hdd-network me-1"></i>2. Địa chỉ IP WAN Remote, Cổng Web &amp; Model từng phòng:
+                                </div>
+                                <div class="table-responsive">
+                                    <table class="table table-sm align-middle mb-0" style="font-size: 0.76rem;">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th>Phòng</th>
+                                                <th>Địa chỉ IP WAN Remote</th>
+                                                <th style="width: 110px;">Port (80/443)</th>
+                                                <th style="width: 190px;">Dòng Router (Model)</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {% for rc in dashboard_stats['room_live_cards'] %}
+                                            <tr>
+                                                <td class="fw-bold text-dark">Phòng {{ rc['room'] }}</td>
+                                                <td>
+                                                    <input type="text" class="form-control form-control-sm fw-semibold text-primary" name="ip_{{ rc['room'] }}" value="{{ rc['target_ip'] }}" required>
+                                                </td>
+                                                <td>
+                                                    <input type="number" class="form-control form-control-sm" name="port_{{ rc['room'] }}" value="{{ rc['https_port'] or (80 if rc['router_model'] == 'AIRPRO' else 443) }}" required>
+                                                </td>
+                                                <td>
+                                                    <select class="form-select form-select-sm" name="model_{{ rc['room'] }}">
+                                                        <option value="AIRPRO" {% if rc['router_model'] == 'AIRPRO' %}selected{% endif %}>AirPro UTM (HTTP)</option>
+                                                        <option value="GCC6010" {% if rc['router_model'] == 'GCC6010' %}selected{% endif %}>Grandstream GCC6010</option>
+                                                        <option value="GWN7062G" {% if rc['router_model'] == 'GWN7062G' %}selected{% endif %}>Grandstream GWN7062G</option>
+                                                    </select>
+                                                </td>
+                                            </tr>
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <div class="text-muted mt-2" style="font-size: 0.72rem;">
+                                    💡 <strong>Lưu ý:</strong> Giao diện Web của <strong>AirPro</strong> có mã CAPTCHA ở màn hình đăng nhập nên hệ thống tự động giám sát Ping + Port HTTP; nếu muốn đọc sâu băng thông &amp; ARP trên AirPro, hãy bật <strong>SNMPv2c</strong> trong mục cài đặt của AirPro.
+                                </div>
+                            </div>
+                        </div>
+                        <div class="modal-footer bg-white py-2 px-4">
+                            <button type="button" class="btn btn-sm btn-light" data-bs-dismiss="modal">Đóng</button>
+                            <button type="submit" class="btn btn-sm btn-primary fw-bold px-4">
+                                <i class="bi bi-check2-circle me-1"></i>Lưu cấu hình 8 Router
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+
 <!-- MODAL THÊM / SỬA CÔNG VIỆC TRONG NHẬT KÝ (CÓ CỘT GHI CHÚ RIÊNG) -->
 <!-- ========================================== -->
 <div class="modal fade admin-wrapper-font" id="worklogModal" tabindex="-1" aria-hidden="true">
@@ -3406,7 +3884,7 @@
                     <!-- Nội dung công việc chính -->
                     <div class="mb-3">
                         <label class="form-label text-dark small fw-bold mb-1">7. Nội dung công việc chi tiết *</label>
-                        <textarea class="form-control border-0 bg-white shadow-sm" name="content" id="wl_content" rows="2" required
+                        <textarea class="form-control border-0 bg-white shadow-sm auto-grow" name="content" id="wl_content" rows="2" required
                                   placeholder="Nhập mô tả đầu việc đã thực hiện (VD: Cấu hình lại VLAN trên Switch phòng 6.1, kiểm thử bản Windows 11 trên VMware...)"></textarea>
                     </div>
 
@@ -3415,7 +3893,7 @@
                         <label class="form-label small fw-bold mb-1" style="color: #92400E;">
                             8. Cột Ghi chú bổ sung (Thông số kỹ thuật, IP/Port, đường dẫn file Image, lưu ý bàn giao...)
                         </label>
-                        <textarea class="form-control bg-white border-warning" name="notes" id="wl_notes" rows="2"
+                        <textarea class="form-control bg-white border-warning auto-grow" name="notes" id="wl_notes" rows="2"
                                   placeholder="VD: Đã backup file Acronis vào NAS, máy số 12 cần thay cáp mạng, pass ổ Z: giaovien..."></textarea>
                     </div>
                 </div>
@@ -3520,7 +3998,7 @@
                     <!-- 4. Nội dung công việc -->
                     <div class="mb-3">
                         <label class="form-label text-muted small fw-bold">Nội dung / Nhiệm vụ tăng ca</label>
-                        <textarea class="form-control border-0 py-2 shadow-none" name="purpose" rows="2" placeholder="VD: Trực mở cửa lớp học ngoài giờ Phòng 5.2, Cài đặt lại PM phòng thi..."></textarea>
+                        <textarea class="form-control border-0 py-2 shadow-none auto-grow" name="purpose" rows="2" placeholder="VD: Trực mở cửa lớp học ngoài giờ Phòng 5.2, Cài đặt lại PM phòng thi..."></textarea>
                     </div>
 
                     <!-- 5. Trạng thái -->
@@ -3630,7 +4108,7 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label text-muted small fw-bold mb-1">Ghi chú (Tùy chọn)</label>
-                        <input type="text" class="form-control border-0 bg-white" name="notes" id="add_notes" placeholder="VD: Lớp ghép, cần cài thêm phần mềm, thi cuối kỳ...">
+                        <textarea class="form-control border-0 bg-white auto-grow" rows="1" name="notes" id="add_notes" placeholder="VD: Lớp ghép, cần cài thêm phần mềm, thi cuối kỳ..."></textarea>
                     </div>
 
                     <!-- KHUNG DANH SÁCH THÊM NHIỀU MÔN (TƯƠNG TỰ TRANG ĐĂNG KÝ CỦA USER) -->
@@ -3761,7 +4239,7 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label text-muted small fw-bold mb-1">Ghi chú</label>
-                        <textarea class="form-control border-0 bg-white" name="notes" id="edit_notes" rows="2" placeholder="Nhập ghi chú cho môn học..."></textarea>
+                        <textarea class="form-control border-0 bg-white auto-grow" name="notes" id="edit_notes" rows="2" placeholder="Nhập ghi chú cho môn học..."></textarea>
                     </div>
                     <div class="d-flex justify-content-end gap-2 pt-2 border-top">
                         <button type="button" class="btn btn-light" data-bs-dismiss="modal">Hủy</button>
@@ -3878,7 +4356,7 @@
                         <label class="form-label small fw-bold text-dark mb-1">
                             Lời nhắn / Ghi chú phản hồi gửi kèm trong Email &amp; Lịch sử User (tùy chọn):
                         </label>
-                        <textarea class="form-control border-primary-subtle bg-white" name="admin_note" id="srNoteInput" rows="3"
+                        <textarea class="form-control border-primary-subtle bg-white auto-grow" name="admin_note" id="srNoteInput" rows="3"
                                   placeholder="Nhập nội dung phản hồi cụ thể cho giảng viên (để trống nếu chỉ gửi thông báo chuẩn mặc định)..."></textarea>
                     </div>
 

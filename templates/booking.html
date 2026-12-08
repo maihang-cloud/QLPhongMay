@@ -192,18 +192,26 @@
                                     <i class="bi bi-box-seam me-1"></i>Xem DS có sẵn
                                 </a>
                             </div>
-                            <input type="text" class="form-control bg-light border-0 py-2" name="software_required" id="software_required" required placeholder="Ghi rõ phần mềm cần dùng (VD: VS Code, SQL Server 2022...)">
+                            <textarea class="form-control bg-light border-0 py-2 auto-grow" name="software_required" id="software_required" rows="1" required placeholder="Ghi rõ phần mềm cần dùng (nhấn Enter để xuống dòng từng phần mềm...)"></textarea>
                         </div>
 
                         <!-- 7. MỤC ĐÍCH / GHI CHÚ SỬ DỤNG -->
                         <div class="mb-4">
                             <label class="form-label text-muted small fw-bold">Mục đích / Ghi chú sử dụng *</label>
-                            <textarea class="form-control bg-light border-0" name="purpose" id="purpose" rows="2" required placeholder="Thi, Giảng dạy, Học bù,..."></textarea>
+                            <textarea class="form-control bg-light border-0 auto-grow" name="purpose" id="purpose" rows="2" required placeholder="Thi, Giảng dạy, Học bù,..."></textarea>
+                        </div>
+
+                        <!-- CẢNH BÁO TRÙNG LỊCH TẠI CHỖ (GIỮ NGUYÊN DỮ LIỆU USER ĐÃ NHẬP) -->
+                        <div id="bookingConflictAlert" class="alert alert-danger border-0 rounded-3 small d-none mb-3" role="alert">
+                            <div class="d-flex align-items-start gap-2">
+                                <i class="bi bi-exclamation-octagon-fill fs-5 flex-shrink-0 mt-1"></i>
+                                <div id="bookingConflictAlertText" class="fw-semibold"></div>
+                            </div>
                         </div>
 
                         <!-- NÚT THAO TÁC (ACTIONS) -->
                         <div class="d-grid gap-2 d-sm-flex justify-content-sm-between align-items-sm-center pt-3 border-top">
-                            <button type="submit" class="btn btn-primary-saas fw-bold px-4 py-2 rounded-pill shadow-sm order-1 order-sm-2">
+                            <button type="submit" id="btnSubmitSingleBooking" class="btn btn-primary-saas fw-bold px-4 py-2 rounded-pill shadow-sm order-1 order-sm-2">
                                 Gửi Yêu Cầu Ngay
                             </button>
                             <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-2 order-2 order-sm-1" onclick="addToCart()">
@@ -881,6 +889,95 @@ function renderSlotCardHtml(item, session, day, slotDateIso) {
 // ==========================================
 let bookingCart = [];
 
+// ==========================================
+// LỚP BẢO VỆ FRONTEND: KIỂM TRA TRÙNG LỊCH TRƯỚC KHI SUBMIT ĐƠN LẺ
+// ==========================================
+(function() {
+    const form = document.getElementById('bookingForm');
+    if (!form) return;
+    let bypassConflictCheck = false;
+
+    const alertBox = document.getElementById('bookingConflictAlert');
+    const alertTxt = document.getElementById('bookingConflictAlertText');
+    const submitBtn = document.getElementById('btnSubmitSingleBooking');
+
+    // Tự ẩn hộp cảnh báo khi User đổi phòng / ngày / thứ / tiết
+    ['room', 'day_of_week', 'start_period', 'end_period', 'study_date', 'study_period'].forEach(nm => {
+        const el = form.elements[nm];
+        if (el) {
+            el.addEventListener('change', () => {
+                if (alertBox) alertBox.classList.add('d-none');
+            });
+            el.addEventListener('input', () => {
+                if (alertBox) alertBox.classList.add('d-none');
+            });
+        }
+    });
+
+    form.addEventListener('submit', async function(e) {
+        if (bypassConflictCheck) return;
+        e.preventDefault();
+
+        const sp = parseFloat(form.start_period ? form.start_period.value : '');
+        const ep = parseFloat(form.end_period ? form.end_period.value : '');
+        const dow = form.day_of_week ? form.day_of_week.value : '';
+        const room = form.room ? form.room.value : 'Any';
+        const sDate = (form.study_period && form.study_period.value) || (form.study_date && form.study_date.value) || '';
+
+        if (isNaN(sp) || isNaN(ep) || sp >= ep || sp < 1 || ep > 10) {
+            if (alertBox && alertTxt) {
+                alertTxt.textContent = '⚠️ Tiết học phải nằm trong khoảng 1 đến 10 và Tiết bắt đầu phải nhỏ hơn Tiết kết thúc!';
+                alertBox.classList.remove('d-none');
+                alertBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+            return;
+        }
+
+        const origHtml = submitBtn ? submitBtn.innerHTML : '';
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang kiểm tra lịch trống...';
+        }
+
+        try {
+            const resp = await fetch("{{ url_for('check_conflict') }}", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    room: room,
+                    day_of_week: dow,
+                    start_period: sp,
+                    end_period: ep,
+                    study_period: sDate,
+                    study_date: sDate
+                })
+            });
+            const data = await resp.json();
+            if (!data.is_free) {
+                if (alertBox && alertTxt) {
+                    alertTxt.textContent = data.message || '⚠️ Khung giờ bạn chọn đã kín lịch! Vui lòng chọn khung giờ hoặc ngày khác.';
+                    alertBox.classList.remove('d-none');
+                    alertBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                } else {
+                    alert(data.message || 'Khung giờ bạn chọn đã kín lịch!');
+                }
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = origHtml;
+                }
+                return;
+            }
+            if (alertBox) alertBox.classList.add('d-none');
+            bypassConflictCheck = true;
+            form.submit();
+        } catch (err) {
+            // Nếu lỗi mạng tạm thời, để Backend kiểm tra và chặn an toàn
+            bypassConflictCheck = true;
+            form.submit();
+        }
+    });
+})();
+
 function addToCart() {
     const form = document.getElementById('bookingForm');
     if (!form.checkValidity()) {
@@ -917,6 +1014,21 @@ function addToCart() {
     .then(res => res.json())
     .then(data => {
         item.is_free = data.is_free;
+        item.conflict_message = data.message || '';
+        if (!data.is_free) {
+            const alertBox = document.getElementById('bookingConflictAlert');
+            const alertTxt = document.getElementById('bookingConflictAlertText');
+            if (alertBox && alertTxt) {
+                alertTxt.textContent = data.message || 'Khung giờ này đã kín lịch, vui lòng chọn thời gian khác.';
+                alertBox.classList.remove('d-none');
+                alertBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            } else {
+                alert(data.message || 'Khung giờ này đã kín lịch, vui lòng chọn thời gian khác.');
+            }
+            return;
+        }
+        const alertBox = document.getElementById('bookingConflictAlert');
+        if (alertBox) alertBox.classList.add('d-none');
         bookingCart.push(item);
 
         form.subject_name.value = '';
