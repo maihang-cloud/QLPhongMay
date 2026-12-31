@@ -1,5 +1,7 @@
 """Hệ thống gửi Email thông báo kết quả tự động cho Giảng viên và Quản trị viên (SMTP)."""
 
+import os
+import re
 import html as html_lib
 import smtplib
 import threading
@@ -11,6 +13,7 @@ from flask import url_for
 from database import get_db_connection
 from timezone_utils import get_vn_now_str
 from services.auth_service import SUPER_ADMIN_EMAIL
+from services.schedule_service import get_vn_weekday_label
 
 # ==========================================
 # HỆ THỐNG GỬI EMAIL THÔNG BÁO KẾT QUẢ TỰ ĐỘNG CHO USER (SMTP)

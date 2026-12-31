@@ -122,6 +122,7 @@ from services.email_service import (
     notify_admin_on_new_request,
 )
 from services.schedule_service import (
+    get_vn_weekday_label,
     normalize_study_period_str,
     normalize_room_code,
     parse_cancellation_period_range,
@@ -162,15 +163,6 @@ STANDARD_DEPARTMENTS = (
     'Khoa Điện tử Viễn thông',
     'Khác',
 )
-
-
-def get_vn_weekday_label(date_str):
-    """Chuyển đổi chuỗi ngày YYYY-MM-DD (hoặc DD/MM/YYYY) sang Thứ tiếng Việt."""
-    d_obj = parse_study_period_date(date_str)
-    if not d_obj:
-        return ''
-    wd = d_obj.weekday()  # 0=Mon .. 6=Sun
-    return 'Chủ Nhật' if wd == 6 else f'Thứ {wd + 2}'
 
 
 @app.context_processor

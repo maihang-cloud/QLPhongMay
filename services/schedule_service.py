@@ -6,6 +6,15 @@ from database import get_db_connection
 from report_exporter import ROOMS_LIST, parse_report_date as parse_study_period_date
 from timezone_utils import get_vn_today
 
+
+def get_vn_weekday_label(date_str):
+    """Chuyển đổi chuỗi ngày YYYY-MM-DD (hoặc DD/MM/YYYY) sang Thứ tiếng Việt."""
+    d_obj = parse_study_period_date(date_str)
+    if not d_obj:
+        return ''
+    wd = d_obj.weekday()  # 0=Mon .. 6=Sun
+    return 'Chủ Nhật' if wd == 6 else f'Thứ {wd + 2}'
+
 def normalize_study_period_str(raw_val):
     """Chuẩn hóa giá trị Giai_Doan về chuỗi DD/MM/YYYY nếu là ngày hợp lệ."""
     dt = parse_study_period_date(raw_val)
