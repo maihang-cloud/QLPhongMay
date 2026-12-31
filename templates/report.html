@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Báo cáo sự cố kỹ thuật - Cơ sở 2{% endblock %}
+{% block title %}Hỗ trợ kỹ thuật - Cơ sở 2{% endblock %}
 
 {% block content %}
 <div class="container-fluid px-0 px-lg-4 py-1 py-md-2">
@@ -11,11 +11,17 @@
                 <i class="bi bi-geo-alt-fill me-1"></i> Cơ sở 2 &bull; Tòa B-42
             </span>
         </div>
-        <div class="text-muted small text-truncate">
-            Người báo cáo: <strong class="text-dark">{{ current_user_name }}</strong>
-            {% if current_user_email %}
-                <span class="d-none d-sm-inline">({{ current_user_email }})</span>
-            {% endif %}
+        <div class="d-flex align-items-center gap-2">
+            <div class="text-muted small text-truncate">
+                Người gửi: <strong class="text-dark">{{ current_user_name }}</strong>
+                {% if current_user_email %}
+                    <span class="d-none d-sm-inline">({{ current_user_email }})</span>
+                {% endif %}
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill fw-semibold px-3 py-1 flex-shrink-0"
+                    data-bs-toggle="modal" data-bs-target="#helpGuideModal" title="Xem hướng dẫn sử dụng">
+                <i class="bi bi-question-circle-fill me-1"></i>Help
+            </button>
         </div>
     </div>
 
@@ -23,7 +29,7 @@
     <div class="row g-3 g-lg-4">
         
         <!-- ======================================================== -->
-        <!-- CỘT TRÁI (FORM BÁO CÁO SỰ CỐ GOM CHUNG 1 CARD - 7/12)     -->
+        <!-- CỘT TRÁI (FORM HỖ TRỢ KỸ THUẬT GOM CHUNG 1 CARD - 7/12)  -->
         <!-- ======================================================== -->
         <div class="col-lg-7 col-xl-8">
             <div class="card shadow-sm border-0 rounded-4 bg-white overflow-hidden mb-2 mb-lg-4">
@@ -31,14 +37,14 @@
                 <!-- HERO CARD HEADER ĐỒNG BỘ TRANG CHỦ -->
                 <div class="card-header bg-primary text-white text-center py-3 py-md-4 border-0">
                     <i class="bi bi-tools display-5 mb-1 mb-md-2 d-block"></i>
-                    <h3 class="fw-bold mb-1">Báo Cáo Sự Cố Kỹ Thuật</h3>
-                    <p class="mb-0 opacity-75 small">Hệ thống tiếp nhận thông tin hư hỏng thiết bị, phần mềm và hạ tầng tại Phòng máy tính - B4.2 Cơ sở 2</p>
+                    <h3 class="fw-bold mb-1">Hỗ trợ kỹ thuật</h3>
+                    <p class="mb-0 opacity-75 small">Hệ thống tiếp nhận hỗ trợ kỹ thuật về thiết bị máy tính, phần mềm và hạ tầng mạng tại phòng máy tính – B4.2 Cơ sở 02</p>
                 </div>
 
                 <div class="card-body p-3 p-md-5">
                     <form action="{{ url_for('submit_issue') }}" method="POST">
                         
-                        <!-- 1. VỊ TRÍ SỰ CỐ (PHÒNG MÁY & VỊ TRÍ THIẾT BỊ) -->
+                        <!-- 1. PHÒNG MÁY & VỊ TRÍ MÁY -->
                         <div class="row g-2 g-md-3">
                             <div class="col-6 mb-3">
                                 <label class="form-label text-muted small fw-bold">Phòng máy *</label>
@@ -51,37 +57,58 @@
                                 </select>
                             </div>
                             <div class="col-6 mb-3">
-                                <label class="form-label text-muted small fw-bold">Vị trí thiết bị *</label>
-                                <select class="form-select bg-light border-0 py-2" name="machine_number" required>
-                                    <option value="" disabled selected>Chọn vị trí...</option>
-                                    <option value="Máy Giáo Viên">Máy Giáo Viên</option>
-                                    <option value="Máy Học Viên">Máy Học Viên</option>
-                                    <option value="Khác (Máy chiếu, Điều hòa, Bàn ghế...)">Khác (Điện, Máy chiếu, Máy lạnh...)</option>
+                                <label class="form-label text-muted small fw-bold">Vị trí *</label>
+                                <select class="form-select bg-light border-0 py-2" name="machine_number" id="machine_number" required>
+                                    <option value="" disabled selected>Chọn vị trí máy...</option>
+                                    <option value="Máy giáo viên">Máy giáo viên</option>
+                                    <option value="Máy học viên">Máy học viên</option>
+                                    <option value="Khác">Khác</option>
                                 </select>
                             </div>
                         </div>
 
-                        <!-- 2. PHÂN LOẠI LỖI KỸ THUẬT -->
+                        <!-- 2. YÊU CẦU HỖ TRỢ -->
                         <div class="mb-3">
-                            <label class="form-label text-muted small fw-bold">Phân loại lỗi kỹ thuật *</label>
-                            <select class="form-select bg-light border-0 py-2" name="issue_category" required>
-                                <option value="" disabled selected>Chọn phân loại lỗi...</option>
-                                <option value="Lỗi Phần cứng (Không lên nguồn, Hư màn hình, Chuột/Phím...)">Lỗi Phần cứng (Không lên nguồn, Hư màn hình, Chuột/Phím...)</option>
-                                <option value="Lỗi Phần mềm (Lỗi Win, Thiếu phần mềm...)">Lỗi Phần mềm (Lỗi Win, Thiếu phần mềm...)</option>
-                                <option value="Lỗi Mạng (Không có Internet, Đứt cáp...)">Lỗi Mạng (Không có Internet, Đứt cáp...)</option>
-                                <option value="Lỗi Hạ tầng (Điện, Điều hòa, Máy chiếu...)">Lỗi Hạ tầng (Điện, Điều hòa, Máy chiếu...)</option>
+                            <label class="form-label text-muted small fw-bold">Yêu cầu hỗ trợ *</label>
+                            <select class="form-select bg-light border-0 py-2" name="issue_category" id="issue_category" required onchange="updateSupportPlaceholder()">
+                                <option value="" disabled selected>Chọn yêu cầu hỗ trợ...</option>
+                                <option value="Lỗi phần cứng (Màn hình, chuột, bàn phím không hoạt động, CPU không lên nguồn,...)">Lỗi phần cứng (Màn hình, chuột, bàn phím không hoạt động, CPU không lên nguồn,...)</option>
+                                <option value="Lỗi phần mềm (Treo phần mềm, thiếu phần mềm,...)">Lỗi phần mềm (Treo phần mềm, thiếu phần mềm,...)</option>
+                                <option value="Mất kết nối internet trong phòng">Mất kết nối internet trong phòng</option>
+                                <option value="Hỗ trợ công tác thi (Ngắt/Mở Internet)">Hỗ trợ công tác thi (Ngắt/Mở Internet)</option>
                                 <option value="Khác">Khác</option>
                             </select>
                         </div>
 
-                        <!-- 3. THÔNG TIN NGƯỜI BÁO CÁO -->
+                        <!-- 2B. NGÀY & KHUNG GIỜ NGẮT/MỞ INTERNET (CHỈ HIỆN KHI CHỌN HỖ TRỢ CÔNG TÁC THI) -->
+                        <div id="examNetScheduleBox" class="mb-3 p-3 rounded-3 border border-warning bg-warning bg-opacity-10 d-none">
+                            <div class="fw-bold small text-dark mb-2">
+                                <i class="bi bi-wifi-off text-danger me-1"></i>Lịch Ngắt / Mở Internet chi tiết <span class="text-danger">*</span>
+                            </div>
+                            <div class="row g-2 align-items-end">
+                                <div class="col-12 col-md-4">
+                                    <label class="form-label text-muted small fw-bold mb-1">Ngày *</label>
+                                    <input type="date" class="form-control bg-white border py-2" name="net_action_date" id="net_action_date">
+                                </div>
+                                <div class="col-6 col-md-4">
+                                    <label class="form-label text-muted small fw-bold mb-1">Từ (Chọn giờ) *</label>
+                                    <input type="time" class="form-control bg-white border py-2" name="net_off_time" id="net_off_time">
+                                </div>
+                                <div class="col-6 col-md-4">
+                                    <label class="form-label text-muted small fw-bold mb-1">Đến (Chọn giờ) *</label>
+                                    <input type="time" class="form-control bg-white border py-2" name="net_on_time" id="net_on_time">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 3. NGƯỜI GỬI & ĐƠN VỊ -->
                         <div class="row g-2 g-md-3">
                             <div class="col-12 col-md-6 mb-3">
-                                <label class="form-label text-muted small fw-bold">Họ và tên *</label>
+                                <label class="form-label text-muted small fw-bold">Người gửi *</label>
                                 <input type="text" class="form-control bg-light border-0 py-2" name="reporter_name" placeholder="VD: Nguyễn Văn A" required value="{{ current_user_name }}">
                             </div>
                             <div class="col-12 col-md-6 mb-3">
-                                <label class="form-label text-muted small fw-bold">Khoa / Đơn vị *</label>
+                                <label class="form-label text-muted small fw-bold">Đơn vị *</label>
                                 <select class="form-select bg-light border-0 py-2" name="department" required>
                                     <option value="" disabled selected>Chọn đơn vị...</option>
                                     {% for dept in standard_departments %}
@@ -91,19 +118,19 @@
                             </div>
                         </div>
 
-                        <!-- 4. MÔ TẢ TÌNH TRẠNG CHI TIẾT (BẮT BUỘC NHẬP) -->
+                        <!-- 4. MÔ TẢ CHI TIẾT YÊU CẦU (BẮT BUỘC NHẬP) -->
                         <div class="mb-4">
-                            <label class="form-label text-muted small fw-bold">Mô tả tình trạng chi tiết <span class="text-danger">*</span></label>
-                            <textarea class="form-control bg-light border-0 auto-grow" name="description" id="issue_description" rows="3" placeholder="Bắt buộc nhập: Mô tả rõ số máy bị lỗi (nếu là máy học viên) và biểu hiện của lỗi để kỹ thuật viên dễ dàng chuẩn bị thiết bị thay thế..." required minlength="3"></textarea>
+                            <label class="form-label text-muted small fw-bold">Mô tả chi tiết yêu cầu <span class="text-danger">*</span></label>
+                            <textarea class="form-control bg-light border-0 auto-grow" name="description" id="issue_description" rows="3" placeholder="Mô tả chi tiết yêu cầu để kỹ thuật viên nhanh chóng xử lý" required minlength="3"></textarea>
                             <div class="text-muted small mt-1" style="font-size: 0.78rem;">
-                                * Kỹ thuật viên sẽ kiểm tra trực tiếp và cập nhật tiến độ xử lý qua Email & tab Lịch sử của tôi.
+                                * Kỹ thuật viên sẽ kiểm tra trực tiếp và cập nhật tiến độ xử lý qua Email &amp; tab Lịch sử của tôi.
                             </div>
                         </div>
 
                         <!-- NÚT THAO TÁC -->
                         <div class="d-grid gap-2 d-sm-flex justify-content-sm-end align-items-sm-center pt-3 border-top">
                             <button type="submit" class="btn btn-primary-saas fw-bold px-4 py-2 rounded-pill shadow-sm order-1 order-sm-2">
-                                <i class="bi bi-send-fill me-1"></i> Gửi Báo Cáo Sự Cố
+                                <i class="bi bi-send-fill me-1"></i> Gửi Yêu Cầu Hỗ Trợ
                             </button>
                             <a href="{{ url_for('home_page') }}" class="btn btn-light px-4 py-2 rounded-pill order-2 order-sm-1">Hủy bỏ</a>
                         </div>
@@ -168,6 +195,32 @@
     </div>
 </div>
 <script>
+function updateSupportPlaceholder() {
+    const catEl = document.getElementById('issue_category');
+    const descEl = document.getElementById('issue_description');
+    const boxEl = document.getElementById('examNetScheduleBox');
+    const dateEl = document.getElementById('net_action_date');
+    const offEl = document.getElementById('net_off_time');
+    const onEl = document.getElementById('net_on_time');
+    if (!catEl || !descEl) return;
+    const val = (catEl.value || '').toLowerCase();
+    const isExamNet = val.includes('công tác thi') || val.includes('ngắt/mở internet');
+
+    if (boxEl) {
+        boxEl.classList.toggle('d-none', !isExamNet);
+    }
+    [dateEl, offEl, onEl].forEach(el => {
+        if (!el) return;
+        if (isExamNet) {
+            el.setAttribute('required', 'required');
+        } else {
+            el.removeAttribute('required');
+        }
+    });
+
+    descEl.placeholder = 'Mô tả chi tiết yêu cầu để kỹ thuật viên nhanh chóng xử lý';
+}
+
 document.addEventListener('DOMContentLoaded', function() {
     const descEl = document.getElementById('issue_description');
     if (descEl && descEl.form) {
@@ -176,10 +229,91 @@ document.addEventListener('DOMContentLoaded', function() {
                 e.preventDefault();
                 descEl.value = '';
                 descEl.focus();
-                alert('Vui lòng nhập Mô tả tình trạng chi tiết trước khi gửi báo cáo sự cố!');
+                alert('Vui lòng nhập Mô tả chi tiết yêu cầu trước khi gửi!');
+                return;
+            }
+            const boxEl = document.getElementById('examNetScheduleBox');
+            if (boxEl && !boxEl.classList.contains('d-none')) {
+                const offVal = (document.getElementById('net_off_time') || {}).value || '';
+                const onVal = (document.getElementById('net_on_time') || {}).value || '';
+                if (offVal && onVal && onVal <= offVal) {
+                    e.preventDefault();
+                    alert('Giờ kết thúc (Đến) phải lớn hơn giờ bắt đầu (Từ)!');
+                    document.getElementById('net_on_time').focus();
+                }
+            }
+        });
+    }
+
+    // Tự động hiển thị Modal hướng dẫn ở lần đầu truy cập tab Hỗ trợ kỹ thuật
+    const helpModalEl = document.getElementById('helpGuideModal');
+    const helpDontShowEl = document.getElementById('helpGuideDontShowAgain');
+    const HELP_KEY = 'b42lab_help_seen_report_v1';
+    if (helpModalEl && window.bootstrap) {
+        if (!localStorage.getItem(HELP_KEY)) {
+            bootstrap.Modal.getOrCreateInstance(helpModalEl).show();
+        }
+        helpModalEl.addEventListener('hidden.bs.modal', () => {
+            if (helpDontShowEl && helpDontShowEl.checked) {
+                localStorage.setItem(HELP_KEY, '1');
             }
         });
     }
 });
 </script>
+
+<!-- MODAL HƯỚNG DẪN SỬ DỤNG TAB HỖ TRỢ KỸ THUẬT -->
+<div class="modal fade" id="helpGuideModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 shadow rounded-4 overflow-hidden">
+            <div class="modal-header bg-primary text-white border-0 py-3">
+                <h5 class="modal-title fw-bold mb-0">
+                    <i class="bi bi-question-circle-fill me-2"></i>Hướng dẫn gửi yêu cầu Hỗ trợ kỹ thuật
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="d-flex flex-column gap-3 small">
+                    <div class="d-flex align-items-start gap-3">
+                        <span class="badge bg-primary rounded-pill px-2.5 py-1.5 flex-shrink-0">Bước 1</span>
+                        <div>
+                            <div class="fw-bold text-dark mb-0.5">Chọn Phòng máy &amp; Vị trí máy</div>
+                            <div class="text-secondary">Chọn đúng <strong>Phòng máy</strong> gặp sự cố và <strong>Vị trí</strong> (<em>Máy giáo viên</em>, <em>Máy học viên</em> hoặc <em>Khác</em>).</div>
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-start gap-3">
+                        <span class="badge bg-primary rounded-pill px-2.5 py-1.5 flex-shrink-0">Bước 2</span>
+                        <div>
+                            <div class="fw-bold text-dark mb-0.5">Chọn loại Yêu cầu hỗ trợ</div>
+                            <div class="text-secondary">Chọn đúng nhóm vấn đề (<em>Lỗi phần cứng</em>, <em>Lỗi phần mềm</em>, <em>Mất kết nối internet</em>, <em>Hỗ trợ công tác thi (Ngắt/Mở Internet)</em> hoặc <em>Khác</em>). <em>(Nếu chọn <strong>Hỗ trợ công tác thi</strong>, điền thêm <strong>Ngày</strong> và khung giờ <strong>Từ – Đến</strong> cần ngắt/mở mạng).</em></div>
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-start gap-3">
+                        <span class="badge bg-primary rounded-pill px-2.5 py-1.5 flex-shrink-0">Bước 3</span>
+                        <div>
+                            <div class="fw-bold text-dark mb-0.5">Kiểm tra Người gửi &amp; Đơn vị</div>
+                            <div class="text-secondary">Xác nhận tên <strong>Người gửi</strong> và chọn <strong>Đơn vị</strong> công tác.</div>
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-start gap-3">
+                        <span class="badge bg-primary rounded-pill px-2.5 py-1.5 flex-shrink-0">Bước 4</span>
+                        <div>
+                            <div class="fw-bold text-dark mb-0.5">Mô tả chi tiết &amp; gửi yêu cầu</div>
+                            <div class="text-secondary">Ghi rõ số máy <em>(nếu là máy học viên)</em> và tình trạng sự cố để kỹ thuật viên chuẩn bị thiết bị xử lý nhanh → bấm <strong>Gửi Yêu Cầu Hỗ Trợ</strong>. Tiến độ (<em>Đã tiếp nhận</em> → <em>Đã xử lý</em>) được cập nhật qua Email và tab <strong>Lịch sử của tôi</strong>.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer bg-light border-0 py-2.5 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div class="form-check mb-0 small text-muted">
+                    <input class="form-check-input" type="checkbox" id="helpGuideDontShowAgain" checked>
+                    <label class="form-check-label" for="helpGuideDontShowAgain">Không tự động hiện lại lần sau (có thể mở lại ở nút <strong>Help</strong> góc phải)</label>
+                </div>
+                <button type="button" class="btn btn-primary btn-sm fw-bold rounded-pill px-4" data-bs-dismiss="modal">
+                    Đã hiểu, bắt đầu nhập
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
 {% endblock %}

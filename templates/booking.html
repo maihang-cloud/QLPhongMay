@@ -1,5 +1,5 @@
-{% extends "base.html" %}
-{% block title %}Đăng ký mượn phòng máy - Cơ sở 2{% endblock %}
+﻿{% extends "base.html" %}
+{% block title %}Đăng ký Phòng Học / Phòng Thi - Cơ sở 2{% endblock %}
 
 {% block content %}
 <div class="container-fluid px-0 px-lg-4 py-1 py-md-2">
@@ -11,11 +11,17 @@
                 <i class="bi bi-geo-alt-fill me-1"></i> Cơ sở 2 &bull; Tòa B-42
             </span>
         </div>
-        <div class="text-muted small text-truncate">
-            Người đăng ký: <strong class="text-dark">{{ current_user_name }}</strong>
-            {% if current_user_email %}
-                <span class="d-none d-sm-inline">({{ current_user_email }})</span>
-            {% endif %}
+        <div class="d-flex align-items-center gap-2">
+            <div class="text-muted small text-truncate">
+                Người đăng ký: <strong class="text-dark">{{ current_user_name }}</strong>
+                {% if current_user_email %}
+                    <span class="d-none d-sm-inline">({{ current_user_email }})</span>
+                {% endif %}
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill fw-semibold px-3 py-1 flex-shrink-0"
+                    data-bs-toggle="modal" data-bs-target="#helpGuideModal" title="Xem hướng dẫn sử dụng">
+                <i class="bi bi-question-circle-fill me-1"></i>Help
+            </button>
         </div>
     </div>
 
@@ -96,9 +102,9 @@
                 <!-- HERO CARD HEADER ĐỒNG BỘ TRANG CHỦ -->
                 <div class="card-header bg-primary text-white text-center py-3 py-md-4 border-0">
                     <i class="bi bi-calendar2-check display-5 mb-2 d-none d-md-block"></i>
-                    <h4 class="fw-bold mb-1 d-md-none"><i class="bi bi-calendar2-check me-1"></i>Thông Tin Đăng Ký Mượn Phòng</h4>
-                    <h3 class="fw-bold mb-1 d-none d-md-block">Đăng Ký Mượn Phòng Máy</h3>
-                    <p class="mb-0 opacity-75 small d-none d-md-block">Hệ thống tiếp nhận và xét duyệt lịch thực hành, giảng dạy tại Cơ sở 2</p>
+                    <h4 class="fw-bold mb-1 d-md-none"><i class="bi bi-calendar2-check me-1"></i>Đăng Ký Phòng Học / Phòng Thi</h4>
+                    <h3 class="fw-bold mb-1 d-none d-md-block">Đăng Ký Phòng Học / Phòng Thi</h3>
+                    <p class="mb-0 opacity-75 small d-none d-md-block">Hệ thống tiếp nhận và xét duyệt lịch thực hành, giảng dạy và tổ chức thi tại Cơ sở 2</p>
                 </div>
 
                 <div class="card-body p-3 p-md-5">
@@ -111,9 +117,37 @@
                         <input type="hidden" name="subject_code" value="">
                         <input type="hidden" name="study_period" id="study_period">
 
+                        <!-- 0. MỤC ĐÍCH SỬ DỤNG (ĐƯA LÊN ĐẦU TIÊN - DROPDOWN) -->
+                        <div class="mb-3">
+                            <label class="form-label text-muted small fw-bold">Mục đích sử dụng *</label>
+                            <select class="form-select bg-light border-0 py-2 fw-semibold" name="purpose" id="purpose" required onchange="handleBookingPurposeChange()">
+                                <option value="Tổ chức giảng dạy" selected>Tổ chức giảng dạy</option>
+                                <option value="Học bù">Học bù</option>
+                                <option value="Tổ chức thi">Tổ chức thi</option>
+                                <option value="Khác">Khác</option>
+                            </select>
+                        </div>
+
+                        <!-- Ô nhập lý do bổ sung khi chọn Khác -->
+                        <div class="mb-3 d-none" id="purposeOtherWrapper">
+                            <label class="form-label text-muted small fw-bold">Ghi chú mục đích khác</label>
+                            <input type="text" class="form-control bg-light border-0 py-2" name="purpose_other" id="purpose_other" placeholder="VD: Hội thảo, tập huấn sinh viên...">
+                        </div>
+
+                        <!-- Ô YÊU CẦU VỀ INTERNET (CHỈ HIỆN KHI CHỌN 'TỔ CHỨC THI') -->
+                        <div class="mb-3 p-3 rounded-3 border border-warning bg-warning bg-opacity-10 d-none" id="examInternetWrapper">
+                            <label class="form-label text-dark small fw-bold mb-1">
+                                <i class="bi bi-wifi-off text-danger me-1"></i>Yêu cầu về Internet (Phục vụ thi)
+                            </label>
+                            <textarea class="form-control bg-white border auto-grow" name="internet_requirement" id="internet_requirement" rows="2" placeholder="Mô tả chi tiết yêu cầu cần thiết về mạng (Tắt/Mở/Cho phép 1 số website,...) phục vụ trong quá trình thi"></textarea>
+                            <div class="text-muted small mt-1" style="font-size: 0.76rem;">
+                                * Mô tả chi tiết yêu cầu cần thiết về mạng (Tắt/Mở/Cho phép 1 số website,...) phục vụ trong quá trình thi.
+                            </div>
+                        </div>
+
                         <!-- 1. NGÀY HỌC (LỊCH) - HIỂN THỊ TRONG FORM TRÊN DESKTOP (TRÊN MOBILE ĐÃ ĐƯA LÊN KHUNG BƯỚC 1) -->
                         <div class="mb-3 d-none d-lg-block">
-                            <label class="form-label text-muted small fw-bold">Ngày học / Sử dụng *</label>
+                            <label class="form-label text-muted small fw-bold">Ngày học / Thi *</label>
                             <input type="date" class="form-control bg-light border-0 py-2" name="study_date" id="study_date" required>
                         </div>
 
@@ -141,8 +175,8 @@
                             </div>
                         </div>
 
-                        <!-- 3. TIẾT BĐ & TIẾT KT -->
-                        <div class="row g-2 g-md-3">
+                        <!-- 3. TIẾT BĐ & TIẾT KT (CHẾ ĐỘ HỌC / GIẢNG DẠY) -->
+                        <div class="row g-2 g-md-3" id="periodFieldsRow">
                             <div class="col-6 mb-3">
                                 <label class="form-label text-muted small fw-bold">Tiết BĐ *</label>
                                 <input type="number" class="form-control bg-light border-0 py-2" name="start_period" id="start_period" min="1" max="10" step="0.5" required placeholder="VD: 1 hoặc 3,5">
@@ -150,6 +184,23 @@
                             <div class="col-6 mb-3">
                                 <label class="form-label text-muted small fw-bold">Tiết KT *</label>
                                 <input type="number" class="form-control bg-light border-0 py-2" name="end_period" id="end_period" min="1" max="10" step="0.5" required placeholder="VD: 6 hoặc 8,5">
+                            </div>
+                        </div>
+
+                        <!-- 3B. GIỜ BẮT ĐẦU & GIỜ KẾT THÚC (CHỈ HIỆN KHI CHỌN 'TỔ CHỨC THI') -->
+                        <div class="row g-2 g-md-3 d-none" id="examTimeFieldsRow">
+                            <div class="col-6 mb-2">
+                                <label class="form-label text-muted small fw-bold" for="exam_start_time">Giờ bắt đầu *</label>
+                                <input type="time" class="form-control bg-light border-0 py-2" name="exam_start_time" id="exam_start_time" style="font-variant-numeric: tabular-nums;">
+                            </div>
+                            <div class="col-6 mb-2">
+                                <label class="form-label text-muted small fw-bold" for="exam_end_time">Giờ kết thúc *</label>
+                                <input type="time" class="form-control bg-light border-0 py-2" name="exam_end_time" id="exam_end_time" style="font-variant-numeric: tabular-nums;">
+                            </div>
+                            <div class="col-12 mb-3">
+                                <div class="small text-muted" id="examPeriodSyncHint" style="font-size: 0.76rem;">
+                                    <i class="bi bi-clock-history text-primary me-1"></i>Hệ thống tự động quy đổi khung giờ thi sang tiết tương ứng để kiểm tra trùng lịch phòng.
+                                </div>
                             </div>
                         </div>
 
@@ -185,20 +236,14 @@
                         </div>
 
                         <!-- 6. PHẦN MỀM GIẢNG DẠY (BẮT BUỘC + POP-UP + NHẤN MẠNH LƯU Ý 3 TUẦN) -->
-                        <div class="mb-3">
+                        <div class="mb-4">
                             <div class="d-flex justify-content-between align-items-center mb-1">
-                                <label class="form-label text-muted small fw-bold mb-0">Phần mềm giảng dạy *</label>
+                                <label class="form-label text-muted small fw-bold mb-0">Phần mềm sử dụng *</label>
                                 <a href="javascript:void(0)" class="small fw-semibold text-primary text-decoration-underline" data-bs-toggle="modal" data-bs-target="#softwareModal">
                                     <i class="bi bi-box-seam me-1"></i>Xem DS có sẵn
                                 </a>
                             </div>
-                            <textarea class="form-control bg-light border-0 py-2 auto-grow" name="software_required" id="software_required" rows="1" required placeholder="Ghi rõ phần mềm cần dùng (nhấn Enter để xuống dòng từng phần mềm...)"></textarea>
-                        </div>
-
-                        <!-- 7. MỤC ĐÍCH / GHI CHÚ SỬ DỤNG -->
-                        <div class="mb-4">
-                            <label class="form-label text-muted small fw-bold">Mục đích / Ghi chú sử dụng *</label>
-                            <textarea class="form-control bg-light border-0 auto-grow" name="purpose" id="purpose" rows="2" required placeholder="Thi, Giảng dạy, Học bù,..."></textarea>
+                            <textarea class="form-control bg-light border-0 py-2 auto-grow" name="software_required" id="software_required" rows="2" required placeholder="Ghi rõ phần mềm cần dùng (nhấn Enter để xuống dòng từng phần mềm...)"></textarea>
                         </div>
 
                         <!-- CẢNH BÁO TRÙNG LỊCH TẠI CHỖ (GIỮ NGUYÊN DỮ LIỆU USER ĐÃ NHẬP) -->
@@ -233,7 +278,6 @@
             <div class="card shadow-sm border-0 rounded-4 bg-white p-3 p-md-4 mb-2 mb-lg-3">
                 <div class="d-flex justify-content-between align-items-center mb-2">
                     <h6 class="fw-bold text-dark mb-0 d-flex align-items-center">
-                        <i class="bi bi-lightning-charge-fill text-warning me-2 fs-5"></i>
                         <span class="d-lg-none">Gợi Ý Phòng Trống </span>
                         <span class="d-none d-lg-inline">Gợi Ý Phòng Trống</span>
                     </h6>
@@ -315,7 +359,6 @@
             </div>
         </div>
     </div>
-</div>
 
 <!-- ======================================================== -->
 <!-- MODAL 1: DANH SÁCH PHẦN MỀM CÓ SẴN (POP-UP KHÔNG MẤT FORM) -->
@@ -543,6 +586,61 @@
   </div>
 </div>
 
+<!-- MODAL HƯỚNG DẪN SỬ DỤNG TAB ĐĂNG KÝ -->
+<div class="modal fade" id="helpGuideModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content border-0 shadow rounded-4 overflow-hidden">
+      <div class="modal-header bg-primary text-white border-0 py-3">
+        <h5 class="modal-title fw-bold mb-0">
+          <i class="bi bi-question-circle-fill me-2"></i>Hướng dẫn Đăng ký Phòng Học / Phòng Thi
+        </h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body p-4">
+        <div class="d-flex flex-column gap-3 small">
+          <div class="d-flex align-items-start gap-3">
+            <span class="badge bg-primary rounded-pill px-2.5 py-1.5 flex-shrink-0">Bước 1</span>
+            <div>
+              <div class="fw-bold text-dark mb-0.5">Chọn Mục đích sử dụng</div>
+              <div class="text-secondary">Chọn <em>Tổ chức giảng dạy</em>, <em>Học bù</em>, <em>Tổ chức thi</em> hoặc <em>Khác</em>. <em>(Khi chọn <strong>Tổ chức thi</strong>, hệ thống mở thêm ô <strong>Yêu cầu về Internet</strong> và tự động chuyển sang chọn <strong>Giờ bắt đầu – Giờ kết thúc</strong>).</em></div>
+            </div>
+          </div>
+          <div class="d-flex align-items-start gap-3">
+            <span class="badge bg-primary rounded-pill px-2.5 py-1.5 flex-shrink-0">Bước 2</span>
+            <div>
+              <div class="fw-bold text-dark mb-0.5">Chọn Ngày &amp; Ca phòng trống</div>
+              <div class="text-secondary">Chọn <strong>Ngày học / Thi</strong>, sau đó xem khung <strong>Gợi Ý Phòng Trống</strong> ở cột bên phải <em>(hoặc bấm <strong>Tra cứu toàn bộ lịch phòng theo tuần</strong>)</em>. Chạm trực tiếp vào ca trống mong muốn để hệ thống tự điền Phòng, Thứ và Tiết/Giờ.</div>
+            </div>
+          </div>
+          <div class="d-flex align-items-start gap-3">
+            <span class="badge bg-primary rounded-pill px-2.5 py-1.5 flex-shrink-0">Bước 3</span>
+            <div>
+              <div class="fw-bold text-dark mb-0.5">Nhập thông tin môn học &amp; phần mềm</div>
+              <div class="text-secondary">Điền <strong>Tên Môn / Học Phần</strong>, <strong>Mã Lớp</strong>, <strong>Đơn vị</strong> và <strong>Phần mềm sử dụng</strong> <em>(bấm <strong>Xem DS có sẵn</strong> để đối chiếu; nếu cần cài mới vui lòng báo trước ít nhất 3 tuần)</em>.</div>
+            </div>
+          </div>
+          <div class="d-flex align-items-start gap-3">
+            <span class="badge bg-primary rounded-pill px-2.5 py-1.5 flex-shrink-0">Bước 4</span>
+            <div>
+              <div class="fw-bold text-dark mb-0.5">Gửi yêu cầu &amp; theo dõi duyệt</div>
+              <div class="text-secondary">Bấm <strong>Gửi Yêu Cầu Ngay</strong> <em>(hoặc <strong>Thêm vào danh sách nhiều ca</strong> nếu đăng ký nhiều buổi cùng lúc)</em>. Kết quả xét duyệt được cập nhật tại tab <strong>Lịch sử của tôi</strong> và gửi qua Email.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer bg-light border-0 py-2.5 d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div class="form-check mb-0 small text-muted">
+          <input class="form-check-input" type="checkbox" id="helpGuideDontShowAgain" checked>
+          <label class="form-check-label" for="helpGuideDontShowAgain">Không tự động hiện lại lần sau (có thể mở lại ở nút <strong>Help</strong> góc phải)</label>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm fw-bold rounded-pill px-4" data-bs-dismiss="modal">
+          Đã hiểu, bắt đầu nhập
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script>
 // ==========================================
 // ĐỒNG BỘ NGÀY HỌC -> THỨ & SIDEBAR SLOTS
@@ -564,6 +662,21 @@ document.addEventListener('DOMContentLoaded', function() {
         studyDateInput.value = defaultDate;
         if (mobileStudyDateInput) mobileStudyDateInput.value = defaultDate;
         syncDayFromDate(defaultDate);
+    }
+
+    // Tự động hiển thị Modal hướng dẫn ở lần đầu truy cập tab Đăng ký
+    const helpModalEl = document.getElementById('helpGuideModal');
+    const helpDontShowEl = document.getElementById('helpGuideDontShowAgain');
+    const HELP_KEY = 'b42lab_help_seen_booking_v1';
+    if (helpModalEl && window.bootstrap) {
+        if (!localStorage.getItem(HELP_KEY)) {
+            bootstrap.Modal.getOrCreateInstance(helpModalEl).show();
+        }
+        helpModalEl.addEventListener('hidden.bs.modal', () => {
+            if (helpDontShowEl && helpDontShowEl.checked) {
+                localStorage.setItem(HELP_KEY, '1');
+            }
+        });
     }
 });
 
@@ -737,6 +850,10 @@ function applySelectedSlot(room, day, start, end, targetDateIso) {
     if (startInput) startInput.value = start;
     if (endInput) endInput.value = end;
 
+    if (typeof syncExamTimeFromPeriods === 'function' && isExamPurposeSelected()) {
+        syncExamTimeFromPeriods(start, end);
+    }
+
     if (targetDateIso && studyDateInput) {
         studyDateInput.value = targetDateIso;
         syncDayFromDate(targetDateIso);
@@ -901,8 +1018,8 @@ let bookingCart = [];
     const alertTxt = document.getElementById('bookingConflictAlertText');
     const submitBtn = document.getElementById('btnSubmitSingleBooking');
 
-    // Tự ẩn hộp cảnh báo khi User đổi phòng / ngày / thứ / tiết
-    ['room', 'day_of_week', 'start_period', 'end_period', 'study_date', 'study_period'].forEach(nm => {
+    // Tự ẩn hộp cảnh báo khi User đổi phòng / ngày / thứ / tiết / giờ thi
+    ['room', 'day_of_week', 'start_period', 'end_period', 'exam_start_time', 'exam_end_time', 'study_date', 'study_period'].forEach(nm => {
         const el = form.elements[nm];
         if (el) {
             el.addEventListener('change', () => {
@@ -914,9 +1031,32 @@ let bookingCart = [];
         }
     });
 
+    const examStartEl = document.getElementById('exam_start_time');
+    const examEndEl = document.getElementById('exam_end_time');
+    [examStartEl, examEndEl].forEach(el => {
+        if (el) {
+            el.addEventListener('change', syncPeriodsFromExamTime);
+            el.addEventListener('input', syncPeriodsFromExamTime);
+        }
+    });
+
     form.addEventListener('submit', async function(e) {
         if (bypassConflictCheck) return;
         e.preventDefault();
+
+        if (isExamPurposeSelected()) {
+            const exStart = examStartEl ? examStartEl.value : '';
+            const exEnd = examEndEl ? examEndEl.value : '';
+            if (!exStart || !exEnd || exStart >= exEnd) {
+                if (alertBox && alertTxt) {
+                    alertTxt.textContent = 'Vui lòng chọn đầy đủ Giờ bắt đầu và Giờ kết thúc (Giờ kết thúc phải lớn hơn Giờ bắt đầu)!';
+                    alertBox.classList.remove('d-none');
+                    alertBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+                return;
+            }
+            syncPeriodsFromExamTime();
+        }
 
         const sp = parseFloat(form.start_period ? form.start_period.value : '');
         const ep = parseFloat(form.end_period ? form.end_period.value : '');
@@ -926,7 +1066,9 @@ let bookingCart = [];
 
         if (isNaN(sp) || isNaN(ep) || sp >= ep || sp < 1 || ep > 10) {
             if (alertBox && alertTxt) {
-                alertTxt.textContent = 'Tiết học phải nằm trong khoảng 1 đến 10 và Tiết bắt đầu phải nhỏ hơn Tiết kết thúc!';
+                alertTxt.textContent = isExamPurposeSelected()
+                    ? 'Khung giờ thi không hợp lệ (vui lòng chọn trong khung 07:00 – 17:30 và Giờ bắt đầu nhỏ hơn Giờ kết thúc)!'
+                    : 'Tiết học phải nằm trong khoảng 1 đến 10 và Tiết bắt đầu phải nhỏ hơn Tiết kết thúc!';
                 alertBox.classList.remove('d-none');
                 alertBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
             }
@@ -989,6 +1131,28 @@ function addToCart() {
         syncDayFromDate(studyDateInput.value);
     }
 
+    if (isExamPurposeSelected()) {
+        const exStartEl = document.getElementById('exam_start_time');
+        const exEndEl = document.getElementById('exam_end_time');
+        if (!exStartEl || !exEndEl || !exStartEl.value || !exEndEl.value || exStartEl.value >= exEndEl.value) {
+            alert('Vui lòng chọn Giờ bắt đầu nhỏ hơn Giờ kết thúc cho lịch Tổ chức thi!');
+            return;
+        }
+        syncPeriodsFromExamTime();
+    }
+
+    const exStartVal = isExamPurposeSelected() && form.exam_start_time ? form.exam_start_time.value : '';
+    const exEndVal = isExamPurposeSelected() && form.exam_end_time ? form.exam_end_time.value : '';
+    let purposeVal = form.purpose.value === 'Khác' && form.purpose_other && form.purpose_other.value.trim()
+        ? `Khác: ${form.purpose_other.value.trim()}`
+        : form.purpose.value;
+    if (isExamPurposeSelected() && exStartVal && exEndVal) {
+        purposeVal = `Tổ chức thi (${exStartVal} - ${exEndVal})`;
+    }
+    const inetVal = (form.purpose.value === 'Tổ chức thi' && form.internet_requirement)
+        ? form.internet_requirement.value.trim()
+        : '';
+
     const item = {
         requester_name: form.requester_name.value,
         department: form.department.value,
@@ -1001,8 +1165,11 @@ function addToCart() {
         day_of_week_text: form.day_of_week.options[form.day_of_week.selectedIndex].text,
         start_period: form.start_period.value,
         end_period: form.end_period.value,
+        exam_start_time: exStartVal,
+        exam_end_time: exEndVal,
         software_required: form.software_required.value,
-        purpose: form.purpose.value,
+        purpose: purposeVal,
+        internet_requirement: inetVal,
         is_free: true
     };
 
@@ -1035,8 +1202,11 @@ function addToCart() {
         form.class_code.value = '';
         form.start_period.value = '';
         form.end_period.value = '';
+        if (form.exam_start_time) form.exam_start_time.value = '';
+        if (form.exam_end_time) form.exam_end_time.value = '';
         form.software_required.value = '';
-        form.purpose.value = '';
+        if (form.purpose_other) form.purpose_other.value = '';
+        if (form.internet_requirement) form.internet_requirement.value = '';
         form.room.value = 'Any';
 
         renderCart();
@@ -1047,6 +1217,144 @@ function addToCart() {
         console.error('Error:', err);
         alert('Có lỗi xảy ra khi kiểm tra trùng lịch.');
     });
+}
+
+function isExamPurposeSelected() {
+    const pEl = document.getElementById('purpose');
+    return !!(pEl && pEl.value === 'Tổ chức thi');
+}
+
+function _hhmmToMinutes(hhmm) {
+    if (!hhmm || !hhmm.includes(':')) return null;
+    const parts = hhmm.split(':');
+    const h = parseInt(parts[0], 10);
+    const m = parseInt(parts[1], 10);
+    if (isNaN(h) || isNaN(m)) return null;
+    return h * 60 + m;
+}
+
+function _mapMinutesToPeriod(mins, isEnd) {
+    // Mốc chuẩn 4 Ca tại CS2: Ca 1 (07:30-10:00 -> Tiết 1-3.5), Ca 2 (10:05-12:00 -> Tiết 3.5-5),
+    // Ca 3 (12:30-14:50 -> Tiết 6-8.5), Ca 4 (15:05-17:00 -> Tiết 8.5-10)
+    const anchors = [
+        [450, 1.0],   // 07:30
+        [500, 2.0],   // 08:20
+        [550, 3.0],   // 09:10
+        [600, 3.5],   // 10:00
+        [605, 3.5],   // 10:05
+        [660, 4.5],   // 11:00
+        [720, 5.0],   // 12:00
+        [750, 6.0],   // 12:30
+        [800, 7.0],   // 13:20
+        [850, 8.0],   // 14:10
+        [890, 8.5],   // 14:50
+        [905, 8.5],   // 15:05
+        [960, 9.5],   // 16:00
+        [1020, 10.0], // 17:00
+    ];
+    if (mins <= anchors[0][0]) return 1.0;
+    if (mins >= anchors[anchors.length - 1][0]) return 10.0;
+    for (let i = 0; i < anchors.length - 1; i++) {
+        const [m1, p1] = anchors[i];
+        const [m2, p2] = anchors[i + 1];
+        if (mins >= m1 && mins <= m2) {
+            if (m2 === m1) return p1;
+            const ratio = (mins - m1) / (m2 - m1);
+            const raw = p1 + ratio * (p2 - p1);
+            const rounded = isEnd ? Math.ceil(raw * 2) / 2 : Math.floor(raw * 2) / 2;
+            return Math.min(10.0, Math.max(1.0, rounded));
+        }
+    }
+    return isEnd ? 10.0 : 1.0;
+}
+
+function _mapPeriodToHHMM(periodVal, isEnd) {
+    const p = parseFloat(periodVal);
+    if (isNaN(p)) return isEnd ? '10:00' : '07:30';
+    const mapStart = { 1: '07:30', 2: '08:20', 3: '09:10', 3.5: '10:05', 4: '10:05', 5: '11:00', 6: '12:30', 7: '13:20', 8: '14:10', 8.5: '15:05', 9: '15:05', 10: '16:00' };
+    const mapEnd = { 2: '08:20', 3: '09:10', 3.5: '10:00', 4: '10:55', 5: '12:00', 6: '13:20', 7: '14:10', 8: '14:50', 8.5: '14:50', 9: '15:55', 10: '17:00' };
+    const table = isEnd ? mapEnd : mapStart;
+    if (table[p]) return table[p];
+    const nearest = Math.round(p);
+    return table[nearest] || (isEnd ? '10:00' : '07:30');
+}
+
+function syncExamTimeFromPeriods(startP, endP) {
+    const exStartEl = document.getElementById('exam_start_time');
+    const exEndEl = document.getElementById('exam_end_time');
+    if (exStartEl) exStartEl.value = _mapPeriodToHHMM(startP, false);
+    if (exEndEl) exEndEl.value = _mapPeriodToHHMM(endP, true);
+    syncPeriodsFromExamTime();
+}
+
+function syncPeriodsFromExamTime() {
+    if (!isExamPurposeSelected()) return;
+    const exStartEl = document.getElementById('exam_start_time');
+    const exEndEl = document.getElementById('exam_end_time');
+    const spEl = document.getElementById('start_period');
+    const epEl = document.getElementById('end_period');
+    const hintEl = document.getElementById('examPeriodSyncHint');
+    if (!exStartEl || !exEndEl || !spEl || !epEl) return;
+
+    const sMins = _hhmmToMinutes(exStartEl.value);
+    const eMins = _hhmmToMinutes(exEndEl.value);
+    if (sMins === null || eMins === null || sMins >= eMins) {
+        spEl.value = '';
+        epEl.value = '';
+        if (hintEl) {
+            hintEl.innerHTML = '<i class="bi bi-clock-history text-primary me-1"></i>Hệ thống tự động quy đổi khung giờ thi sang tiết tương ứng để kiểm tra trùng lịch phòng.';
+        }
+        return;
+    }
+    let sp = _mapMinutesToPeriod(sMins, false);
+    let ep = _mapMinutesToPeriod(eMins, true);
+    if (ep <= sp) {
+        ep = Math.min(10.0, sp + 0.5);
+        if (ep <= sp) sp = Math.max(1.0, ep - 0.5);
+    }
+    spEl.value = sp;
+    epEl.value = ep;
+    if (hintEl) {
+        hintEl.innerHTML = `<i class="bi bi-check-circle-fill text-success me-1"></i>Khung giờ thi <strong>${exStartEl.value} – ${exEndEl.value}</strong> (quy đổi kiểm tra trùng lịch: <strong>Tiết ${sp} – ${ep}</strong>).`;
+    }
+}
+
+function handleBookingPurposeChange() {
+    const pEl = document.getElementById('purpose');
+    const examBox = document.getElementById('examInternetWrapper');
+    const otherBox = document.getElementById('purposeOtherWrapper');
+    const periodRow = document.getElementById('periodFieldsRow');
+    const examTimeRow = document.getElementById('examTimeFieldsRow');
+    const spEl = document.getElementById('start_period');
+    const epEl = document.getElementById('end_period');
+    const exStartEl = document.getElementById('exam_start_time');
+    const exEndEl = document.getElementById('exam_end_time');
+    if (!pEl) return;
+    const val = pEl.value;
+    const isExam = (val === 'Tổ chức thi');
+
+    if (examBox) {
+        examBox.classList.toggle('d-none', !isExam);
+    }
+    if (otherBox) {
+        otherBox.classList.toggle('d-none', val !== 'Khác');
+    }
+    if (periodRow && examTimeRow) {
+        periodRow.classList.toggle('d-none', isExam);
+        examTimeRow.classList.toggle('d-none', !isExam);
+    }
+    if (spEl) spEl.required = !isExam;
+    if (epEl) epEl.required = !isExam;
+    if (exStartEl) exStartEl.required = isExam;
+    if (exEndEl) exEndEl.required = isExam;
+
+    if (isExam) {
+        if (exStartEl && exEndEl && !exStartEl.value && !exEndEl.value && spEl && epEl && spEl.value && epEl.value) {
+            syncExamTimeFromPeriods(spEl.value, epEl.value);
+        } else {
+            syncPeriodsFromExamTime();
+        }
+    }
 }
 
 function renderCart() {
@@ -1062,8 +1370,14 @@ function renderCart() {
             ? '<span class="badge bg-success bg-opacity-10 text-success border border-success">Hợp lệ</span>'
             : '<span class="badge bg-danger bg-opacity-10 text-danger border border-danger">Trùng lịch</span>';
 
-        let timeStr = `${item.study_period ? item.study_period + '<br>' : ''}${item.day_of_week_text} (Tiết ${item.start_period} - ${item.end_period})`;
-        let detailStr = `<strong>Phần mềm:</strong> ${item.software_required || 'Không'}<br><strong>Ghi chú:</strong> ${item.purpose}`;
+        let slotDisplay = (item.exam_start_time && item.exam_end_time)
+            ? `${item.exam_start_time} – ${item.exam_end_time}`
+            : `Tiết ${item.start_period} - ${item.end_period}`;
+        let timeStr = `${item.study_period ? item.study_period + '<br>' : ''}${item.day_of_week_text} (${slotDisplay})`;
+        let detailStr = `<strong>Phần mềm:</strong> ${item.software_required || 'Không'}<br><strong>Mục đích:</strong> ${item.purpose}`;
+        if (item.internet_requirement) {
+            detailStr += `<br><span class="text-danger"><strong>Internet (Thi):</strong> ${item.internet_requirement}</span>`;
+        }
 
         const tr = document.createElement('tr');
         tr.innerHTML = `
@@ -1125,4 +1439,5 @@ function submitCart() {
 }
 </script>
 {% endif %}
+</div> <!-- /.container-fluid -->
 {% endblock %}

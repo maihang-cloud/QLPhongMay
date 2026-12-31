@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Phiếu Lịch Mở Cửa Phòng Máy B4.2 — {% if mode == 'day' %}{{ target_date_vn }}{% else %}Tuần {{ week_range_vn }}{% endif %}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <style>
+        @page {
+            size: A4 landscape;
+            margin: 10mm 10mm 10mm 10mm;
+        }
+        body {
+            background: #F1F5F9;
+            color: #0F172A;
+            font-family: "Segoe UI", Roboto, Arial, sans-serif;
+            font-size: 12.5px;
+        }
+        .print-toolbar {
+            background: #0F2942;
+            color: #fff;
+            padding: 12px 20px;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            box-shadow: 0 2px 10px rgba(15, 41, 66, 0.2);
+        }
+        .sheet-a4 {
+            background: #fff;
+            max-width: 1120px;
+            margin: 16px auto 30px;
+            padding: 20px 24px;
+            border-radius: 10px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+        }
+        .doc-title {
+            font-size: 17px;
+            font-weight: 800;
+            color: #0F2942;
+            letter-spacing: 0.3px;
+            text-transform: uppercase;
+        }
+        .door-table {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+        }
+        .door-table th, .door-table td {
+            border: 1px solid #475569;
+            padding: 6px 7px;
+            vertical-align: top;
+            word-wrap: break-word;
+        }
+        .door-table thead th {
+            background: #E2E8F0;
+            color: #0F172A;
+            font-weight: 700;
+            text-align: center;
+            font-size: 12px;
+        }
+        .room-col {
+            width: 74px;
+            text-align: center;
+            font-weight: 800;
+            font-size: 13px;
+            background: #F8FAFC;
+            vertical-align: middle !important;
+        }
+        .cell-empty {
+            color: #94A3B8;
+            font-style: italic;
+            font-size: 11px;
+            text-align: center;
+            padding: 10px 4px;
+        }
+        .slot-card {
+            border-left: 3px solid #0D9488;
+            background: #F8FAFC;
+            padding: 4px 6px;
+            border-radius: 3px;
+            margin-bottom: 4px;
+            font-size: 11.5px;
+            line-height: 1.35;
+        }
+        .slot-card:last-child { margin-bottom: 0; }
+        .slot-card.is-exam {
+            border: 1.5px solid #DC2626;
+            border-left: 4px solid #DC2626;
+            background: #FEF2F2;
+        }
+        .slot-card.is-cancelled {
+            border: 1px dashed #64748B;
+            background: #F1F5F9;
+            opacity: 0.85;
+        }
+        .tag-study {
+            display: inline-block;
+            font-size: 10px;
+            font-weight: 700;
+            padding: 1px 5px;
+            border-radius: 3px;
+            background: #CCFBF1;
+            color: #0F766E;
+            border: 1px solid #5EEAD4;
+        }
+        .tag-exam {
+            display: inline-block;
+            font-size: 10px;
+            font-weight: 800;
+            padding: 1px 6px;
+            border-radius: 3px;
+            background: #DC2626;
+            color: #FFFFFF;
+        }
+        .tag-cancel {
+            display: inline-block;
+            font-size: 10px;
+            font-weight: 800;
+            padding: 1px 5px;
+            border-radius: 3px;
+            background: #334155;
+            color: #FFFFFF;
+        }
+        .inet-warn {
+            margin-top: 3px;
+            padding: 2px 5px;
+            background: #FEF3C7;
+            border: 1px solid #F59E0B;
+            border-radius: 3px;
+            color: #92400E;
+            font-weight: 700;
+            font-size: 10.5px;
+        }
+        .summary-strip {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 14px;
+            font-size: 12px;
+            padding: 7px 12px;
+            background: #F8FAFC;
+            border: 1px solid #CBD5E1;
+            border-radius: 6px;
+            margin-bottom: 10px;
+        }
+        @media print {
+            body { background: #fff !important; }
+            .print-toolbar { display: none !important; }
+            .sheet-a4 {
+                max-width: 100%;
+                margin: 0;
+                padding: 0;
+                box-shadow: none;
+                border-radius: 0;
+            }
+            .slot-card, .tag-exam, .tag-study, .inet-warn, .door-table thead th {
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- THANH CÔNG CỤ LỌC & IN (ẨN KHI IN GIẤY) -->
+    <div class="print-toolbar">
+        <form method="GET" action="{{ url_for('print_door_schedule') }}" class="container-fluid d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <a href="{{ url_for('admin_panel', tab='timetable') }}" class="btn btn-sm btn-outline-light fw-semibold">
+                    <i class="bi bi-arrow-left me-1"></i>Quay lại Admin
+                </a>
+                <span class="fw-bold ms-1"><i class="bi bi-printer-fill me-1 text-info"></i>Phiếu Lịch Mở Cửa B4.2</span>
+            </div>
+
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <select name="mode" class="form-select form-select-sm fw-bold" style="width: auto;" onchange="this.form.submit()">
+                    <option value="day" {% if mode == 'day' %}selected{% endif %}>Mẫu A: Theo NGÀY (Ma trận 8 Phòng × 4 Ca)</option>
+                    <option value="week" {% if mode == 'week' %}selected{% endif %}>Mẫu B: Tổng quan Theo TUẦN (T2–T7)</option>
+                </select>
+                <input type="date" name="date" class="form-control form-control-sm fw-semibold" style="width: auto;" value="{{ target_date_iso }}" onchange="this.form.submit()">
+                <select name="type" class="form-select form-select-sm fw-bold" style="width: auto;" onchange="this.form.submit()">
+                    <option value="all" {% if filter_type == 'all' %}selected{% endif %}>Tất cả (Học + Thi)</option>
+                    <option value="study" {% if filter_type == 'study' %}selected{% endif %}>Chỉ Lịch Học</option>
+                    <option value="exam" {% if filter_type == 'exam' %}selected{% endif %}>Chỉ Lịch Thi</option>
+                </select>
+                <select name="room" class="form-select form-select-sm fw-bold" style="width: auto;" onchange="this.form.submit()">
+                    <option value="all" {% if filter_room == 'all' %}selected{% endif %}>Tất cả 8 phòng</option>
+                    {% for r in rooms_list %}
+                        <option value="{{ r }}" {% if filter_room == r %}selected{% endif %}>Phòng {{ r }}</option>
+                    {% endfor %}
+                </select>
+                <button type="button" class="btn btn-sm btn-warning fw-bold px-3 shadow-sm" onclick="window.print()">
+                    <i class="bi bi-printer-fill me-1"></i>In / Lưu PDF (A4)
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <!-- NỘI DUNG CHUẨN IN A4 -->
+    <div class="sheet-a4">
+        <!-- TIÊU ĐỀ PHIẾU -->
+        <div class="d-flex justify-content-between align-items-start border-bottom border-2 border-dark pb-2 mb-2">
+            <div>
+                <div class="small fw-bold text-uppercase text-muted">Bộ phận Quản trị Thiết bị • Phòng máy tính B4.2 (Cơ sở 2)</div>
+                <div class="doc-title mt-1">
+                    {% if mode == 'day' %}
+                        PHIẾU LỊCH MỞ CỬA PHÒNG MÁY — {{ target_weekday | upper }}, NGÀY {{ target_date_vn }}
+                    {% else %}
+                        BẢNG TỔNG QUAN LỊCH MỞ CỬA PHÒNG MÁY — TUẦN {{ week_range_vn }}
+                    {% endif %}
+                </div>
+            </div>
+            <div class="text-end small">
+                <div><strong>Bộ lọc:</strong>
+                    {% if filter_type == 'exam' %}Chỉ Lịch Thi{% elif filter_type == 'study' %}Chỉ Lịch Học{% else %}Tất cả (Học &amp; Thi){% endif %}
+                    • {% if filter_room == 'all' %}8 Phòng máy{% else %}Phòng {{ filter_room }}{% endif %}
+                </div>
+                <div class="text-muted">In lúc: {{ printed_at }}</div>
+            </div>
+        </div>
+
+        <!-- THANH TÓM TẮT NHANH -->
+        <div class="summary-strip">
+            <span><strong>Tổng số ca mở cửa:</strong> {{ summary['total_open'] }} ca</span>
+            <span>|</span>
+            <span><span class="tag-study">HỌC</span> <strong>{{ summary['study_count'] }}</strong> ca</span>
+            <span>|</span>
+            <span><span class="tag-exam">THI</span> <strong>{{ summary['exam_count'] }}</strong> ca</span>
+            <span>|</span>
+            <span><span class="tag-cancel">BÁO VẮNG (KHÔNG MỞ)</span> <strong>{{ summary['cancelled_count'] }}</strong> ca</span>
+        </div>
+
+        {% if mode == 'day' %}
+        <!-- ==================== MẪU A: MA TRẬN 8 PHÒNG × 4 CA THEO NGÀY ==================== -->
+        <table class="door-table">
+            <thead>
+                <tr>
+                    <th class="room-col">Phòng</th>
+                    {% for ca in ca_headers %}
+                    <th>
+                        <div>{{ ca['label'] }}</div>
+                        <div style="font-size: 10.5px; font-weight: 600; color: #334155;">({{ ca['time'] }})</div>
+                    </th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in active_rooms %}
+                <tr>
+                    <td class="room-col">P.{{ r }}</td>
+                    {% for ca in ca_headers %}
+                    {% set items = day_matrix[r][ca['num']] %}
+                    <td>
+                        {% if items %}
+                            {% for it in items %}
+                            <div class="slot-card {% if it['is_cancelled'] %}is-cancelled{% elif it['schedule_type'] == 'exam' %}is-exam{% endif %}">
+                                <div class="d-flex justify-content-between align-items-center gap-1 mb-1">
+                                    {% if it['is_cancelled'] %}
+                                        <span class="tag-cancel">BÁO VẮNG — KHÔNG MỞ</span>
+                                    {% elif it['schedule_type'] == 'exam' %}
+                                        <span class="tag-exam">THI</span>
+                                    {% else %}
+                                        <span class="tag-study">HỌC</span>
+                                    {% endif %}
+                                    <span style="font-size: 10.5px; font-weight: 700; color: #334155;">Tiết {{ it['start_period'] }}–{{ it['end_period'] }}</span>
+                                </div>
+                                <div class="fw-bold {% if it['is_cancelled'] %}text-decoration-line-through text-muted{% endif %}">
+                                    {{ it['subject_name'] }}
+                                </div>
+                                <div style="font-size: 10.5px; color: #475569;">
+                                    {% if it['class_code'] %}Lớp: {{ it['class_code'] }} • {% endif %}{{ it['department'] }}
+                                </div>
+                                {% if it['is_cancelled'] %}
+                                    <div class="text-danger fw-bold" style="font-size: 10.5px;">Lý do: {{ it['cancel_reason'] }}</div>
+                                {% elif it['internet_requirement'] %}
+                                    <div class="inet-warn">MẠNG: {{ it['internet_requirement'] }}</div>
+                                {% elif it['notes'] %}
+                                    <div style="font-size: 10px; color: #334155; margin-top: 2px;">Ghi chú: {{ it['notes'] }}</div>
+                                {% endif %}
+                            </div>
+                            {% endfor %}
+                        {% else %}
+                            <div class="cell-empty">Trống (Khóa cửa)</div>
+                        {% endif %}
+                    </td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        {% else %}
+        <!-- ==================== MẪU B: BẢNG TỔNG QUAN THEO TUẦN (T2 -> T7) ==================== -->
+        <table class="door-table">
+            <thead>
+                <tr>
+                    <th style="width: 105px;">Ngày / Thứ</th>
+                    <th style="width: 66px;">Phòng</th>
+                    <th style="width: 95px;">Ca / Tiết</th>
+                    <th style="width: 72px;">Loại</th>
+                    <th>Môn học / Môn thi &amp; Lớp</th>
+                    <th style="width: 135px;">Đơn vị</th>
+                    <th style="width: 240px;">Lưu ý mở cửa &amp; Yêu cầu Mạng</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for it in week_rows %}
+                <tr {% if it['schedule_type'] == 'exam' and not it['is_cancelled'] %}style="background-color: #FEF2F2;"{% elif it['is_cancelled'] %}style="background-color: #F1F5F9;"{% endif %}>
+                    <td class="text-center fw-semibold">
+                        <div>{{ it['weekday_label'] }}</div>
+                        <div style="font-size: 11px; color: #475569;">{{ it['date_vn'] }}</div>
+                    </td>
+                    <td class="text-center fw-bold">P.{{ it['room'] }}</td>
+                    <td class="text-center">
+                        <div class="fw-bold">{{ it['ca_label'] }}</div>
+                        <div style="font-size: 10.5px; color: #475569;">Tiết {{ it['start_period'] }}–{{ it['end_period'] }}</div>
+                    </td>
+                    <td class="text-center">
+                        {% if it['is_cancelled'] %}
+                            <span class="tag-cancel">BÁO VẮNG</span>
+                        {% elif it['schedule_type'] == 'exam' %}
+                            <span class="tag-exam">THI</span>
+                        {% else %}
+                            <span class="tag-study">HỌC</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <div class="fw-bold {% if it['is_cancelled'] %}text-decoration-line-through text-muted{% endif %}">{{ it['subject_name'] }}</div>
+                        {% if it['class_code'] %}<div style="font-size: 11px; color: #475569;">Mã lớp: {{ it['class_code'] }}</div>{% endif %}
+                    </td>
+                    <td style="font-size: 11.5px;">{{ it['department'] }}</td>
+                    <td>
+                        {% if it['is_cancelled'] %}
+                            <strong class="text-danger">KHÔNG MỞ CỬA — {{ it['cancel_reason'] }}</strong>
+                        {% else %}
+                            {% if it['internet_requirement'] %}
+                                <div class="inet-warn mb-1">MẠNG: {{ it['internet_requirement'] }}</div>
+                            {% endif %}
+                            {% if it['notes'] %}
+                                <div style="font-size: 11px;">{{ it['notes'] }}</div>
+                            {% elif not it['internet_requirement'] %}
+                                <span class="text-muted">Mở cửa bình thường</span>
+                            {% endif %}
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="7" class="text-center text-muted py-4">Không có ca học/thi nào phù hợp với bộ lọc này.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% endif %}
+
+        <!-- CHÂN TRANG KÝ XÁC NHẬN -->
+        <div class="row mt-3 pt-2 small">
+            <div class="col-6 text-muted">
+                <strong>Quy ước:</strong> <span class="tag-exam">THI</span> kiểm tra kỹ trạng thái mạng trên Router (AirPro/GCC6010) trước giờ thi 15 phút • <span class="tag-cancel">BÁO VẮNG</span> không mở cửa phòng.
+            </div>
+            <div class="col-6 text-end">
+                <span class="me-5"><strong>Người lập lịch:</strong> ___________________</span>
+                <span><strong>Trực phòng ký nhận:</strong> ___________________</span>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

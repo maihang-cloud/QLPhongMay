@@ -120,8 +120,12 @@
             background-color: rgba(255, 255, 255, 0.22);
         }
         /* Đồng bộ toàn bộ hệ thống màu Concept 2 (Circuit Teal) */
-        .card-header.bg-primary {
+        .card-header.bg-primary,
+        .modal-header.bg-primary {
             background-color: var(--primary-color) !important;
+        }
+        #helpGuideModal .badge.bg-primary {
+            background-color: var(--accent-color) !important;
         }
         .btn-primary, .btn-primary-saas {
             background-color: var(--accent-color) !important;
@@ -335,10 +339,10 @@
                         </a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link {% if request.endpoint == 'cancellation_page' %}active{% endif %}" href="{{ url_for('cancellation_page') }}"><i class="bi bi-exclamation-triangle me-1"></i>Báo Vắng</a>
+                        <a class="nav-link {% if request.endpoint == 'cancellation_page' %}active{% endif %}" href="{{ url_for('cancellation_page') }}"><i class="bi bi-exclamation-triangle me-1"></i>Báo vắng &amp; Kết thúc</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link {% if request.endpoint == 'report_page' %}active{% endif %}" href="{{ url_for('report_page') }}"><i class="bi bi-tools me-1"></i>Báo cáo sự cố</a>
+                        <a class="nav-link {% if request.endpoint == 'report_page' %}active{% endif %}" href="{{ url_for('report_page') }}"><i class="bi bi-tools me-1"></i>Hỗ trợ kỹ thuật</a>
                     </li>
                     <li class="nav-item">
                         <a class="nav-link {% if request.endpoint == 'contact_page' %}active{% endif %}" href="{{ url_for('contact_page') }}"><i class="bi bi-telephone me-1"></i>Liên hệ</a>

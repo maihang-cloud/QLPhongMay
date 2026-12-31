@@ -26,7 +26,8 @@ import sys
 import os
 import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from timezone_utils import get_vn_now_str
+from datetime import datetime
+from timezone_utils import get_vn_now, get_vn_now_str
 
 PI_MAP = {
     'CTRL': 1,
@@ -366,6 +367,143 @@ class _GCC6010WSClient:
             self.ssock = None
 
 
+def _time_in_ranges_hhmm(hhmm_int, ranges_str):
+    """Kiểm tra HHMM (VD: 922) có nằm trong chuỗi khung giờ dạng '0800-0930,1000-1130' hay không."""
+    if not ranges_str:
+        return False
+    for part in str(ranges_str).split(','):
+        part = part.strip()
+        if '-' not in part:
+            continue
+        s_str, e_str = part.split('-', 1)
+        s_clean = re.sub(r'[^0-9]', '', s_str)
+        e_clean = re.sub(r'[^0-9]', '', e_str)
+        if len(s_clean) == 4 and len(e_clean) == 4:
+            s_val, e_val = int(s_clean), int(e_clean)
+            if s_val <= hhmm_int < e_val:
+                return True
+    return False
+
+
+def _is_gcc_schedule_active(sched_obj, now_dt):
+    """Kiểm tra 1 lịch biểu (get|schedule) của GCC6010 có đang có hiệu lực tại thời điểm now_dt hay không."""
+    if not isinstance(sched_obj, dict):
+        return True
+    hhmm = now_dt.hour * 100 + now_dt.minute
+    today_ymd = now_dt.strftime('%Y%m%d')
+    has_any_window = False
+
+    abtimes = sched_obj.get('abtimes') or []
+    for ab in abtimes:
+        if not isinstance(ab, dict):
+            continue
+        ab_date = re.sub(r'[^0-9]', '', str(ab.get('abdate') or ''))
+        ab_time = (ab.get('abtime') or '').strip()
+        if ab_date and ab_time:
+            has_any_window = True
+            if ab_date == today_ymd and _time_in_ranges_hhmm(hhmm, ab_time):
+                return True
+
+    # wtime1..wtime7 tương ứng Thứ 2..Chủ Nhật (isoweekday: 1..7)
+    for wd in range(1, 8):
+        wt = (sched_obj.get(f'wtime{wd}') or '').strip()
+        if wt:
+            has_any_window = True
+            if wd == now_dt.isoweekday() and _time_in_ranges_hhmm(hhmm, wt):
+                return True
+
+    # Nếu schedule không định nghĩa bất kỳ khung giờ nào thì coi như luôn hiệu lực
+    return not has_any_window
+
+
+def _format_gcc_schedule_window(sched_obj, now_dt):
+    """Tạo chuỗi mô tả ngắn khung giờ hiệu lực của lịch biểu GCC6010."""
+    if not isinstance(sched_obj, dict):
+        return ''
+    today_ymd = now_dt.strftime('%Y%m%d')
+    parts = []
+    for ab in (sched_obj.get('abtimes') or []):
+        ab_date = re.sub(r'[^0-9]', '', str(ab.get('abdate') or ''))
+        ab_time = (ab.get('abtime') or '').strip()
+        if ab_date == today_ymd and ab_time:
+            parts.append(ab_time)
+    wt_today = (sched_obj.get(f'wtime{now_dt.isoweekday()}') or '').strip()
+    if wt_today:
+        parts.append(wt_today)
+    return ', '.join(parts)
+
+
+def _evaluate_gcc6010_lan_to_wan_block(fw_rules, schedule_lists, active_wan_id, now_dt):
+    """Phân tích Firewall Forwarding Rules + Schedule của GCC6010 để xác định LAN -> WAN có đang bị chặn hay không."""
+    sched_map = {}
+    for sc in (schedule_lists or []):
+        if isinstance(sc, dict) and sc.get('id') is not None:
+            sched_map[str(sc.get('id'))] = sc
+
+    def _pos_key(r):
+        try:
+            return int(r.get('internalPos') or 9999)
+        except Exception:
+            return 9999
+
+    user_rules = [
+        r for r in (fw_rules or [])
+        if isinstance(r, dict) and str(r.get('defaultStatus') or '') != '1' and bool(r.get('enable'))
+    ]
+    user_rules.sort(key=_pos_key)
+
+    active_wan_l = (active_wan_id or 'wan1').strip().lower()
+    allow_exceptions = []
+
+    for r in user_rules:
+        sched_id = str(r.get('scheduleId') if r.get('scheduleId') is not None else '').strip()
+        sched_obj = sched_map.get(sched_id) if sched_id and sched_id in sched_map else None
+        if sched_obj and not _is_gcc_schedule_active(sched_obj, now_dt):
+            continue
+
+        src_zone = str(r.get('src') or '').strip().lower()
+        is_lan_src = (src_zone in ('zone1', 'lan', 'all') or src_zone.startswith('zone'))
+        if not is_lan_src:
+            continue
+
+        dest_raw = r.get('dest') or []
+        dest_list = [str(x).strip().lower() for x in (dest_raw if isinstance(dest_raw, list) else [dest_raw])]
+        hits_wan = any(d in ('all', active_wan_l, 'wan', 'wan0', 'wan1') for d in dest_list)
+        if not hits_wan:
+            continue
+
+        action = str(r.get('firewallAction') or '0').strip()
+        src_ip = str(r.get('srcIp') or '').strip()
+
+        # Rule cho phép ngoại lệ (VD: Allow_IP_GV_P52) đứng trước rule chặn
+        if action == '0':
+            if src_ip:
+                allow_exceptions.append({
+                    'name': (r.get('name') or 'Allow').strip(),
+                    'src_ip': src_ip
+                })
+            continue
+
+        # Rule chặn (1=Drop, 2=Reject) áp dụng diện rộng cho LAN (không phải chỉ chặn 1 IP lẻ)
+        is_broad_lan = (not src_ip) or src_ip.lower() == 'all' or src_ip.endswith('/24') or src_ip.endswith('/16') or src_ip.startswith('0.0.0.0')
+        if action in ('1', '2') and is_broad_lan:
+            return {
+                'blocked': True,
+                'rule_name': (r.get('name') or 'Block LAN->WAN').strip(),
+                'schedule_name': (sched_obj.get('name') or '').strip() if sched_obj else '',
+                'schedule_window': _format_gcc_schedule_window(sched_obj, now_dt) if sched_obj else '24/7',
+                'allow_exceptions': allow_exceptions,
+            }
+
+    return {
+        'blocked': False,
+        'rule_name': '',
+        'schedule_name': '',
+        'schedule_window': '',
+        'allow_exceptions': [],
+    }
+
+
 def _poll_gcc6010_router(room, target_ip, https_port, username, password, pc_mac_ouis=None):
     """Đọc toàn bộ thông số Realtime từ Grandstream GCC6010."""
     now_str = get_vn_now_str('%H:%M:%S %d/%m/%Y')
@@ -385,6 +523,8 @@ def _poll_gcc6010_router(room, target_ip, https_port, username, password, pc_mac
         dhcp_leases_res = ws.call('get|dhcp leases', {'start': '0', 'amount': '100'}) or {}
         dhcp_host_res = ws.call('get|dhcp host', {'start': '0', 'amount': '100'}) or {}
         arp_res = ws.call('get|arp entry') or {}
+        fw_fwd_res = ws.call('get|firewall forward') or {}
+        sched_res = ws.call('get|schedule') or {}
         ws.close()
 
         wan_list = ov.get('wanInfo') or []
@@ -433,7 +573,7 @@ def _poll_gcc6010_router(room, target_ip, https_port, username, password, pc_mac
                 'port_name': p.get('portName') or p.get('portId') or '',
                 'role': 'WAN' if is_wan else 'LAN',
                 'is_up': is_up,
-                'speed_label': SPEED_CODE_MAP.get(speed_code, '1Gbps' if is_up else 'Off')
+                'speed_label': (SPEED_CODE_MAP.get(speed_code, '1Gbps') if is_up else 'Off')
             })
 
         ping_ms = wan_health_ping if wan_health_ping is not None else min(ws_handshake_ms, 35)
@@ -551,7 +691,31 @@ def _poll_gcc6010_router(room, target_ip, https_port, username, password, pc_mac
         other_devices_cnt = sum(1 for x in merged_devices if not x.get('is_lab_pc'))
         arp_total_cnt = len(merged_devices)
 
-        if online_clients_cnt > 0:
+        # Đánh giá chính sách Firewall LAN -> WAN (phát hiện ngắt Internet / Chế độ Thi)
+        router_now_dt = get_vn_now().replace(tzinfo=None)
+        dev_sys_time = (ov.get('devSystemTime') or '').strip()
+        if dev_sys_time:
+            try:
+                router_now_dt = datetime.strptime(dev_sys_time, '%Y-%m-%d %H:%M:%S')
+            except Exception:
+                pass
+        active_wan_id = active_wan.get('id') or 'wan1'
+        lan_block_info = _evaluate_gcc6010_lan_to_wan_block(
+            fw_fwd_res.get('rule') or [],
+            sched_res.get('scheduleLists') or [],
+            active_wan_id,
+            router_now_dt,
+        )
+        lan_to_wan_blocked = bool(lan_block_info.get('blocked'))
+
+        if lan_to_wan_blocked and lan_ports_up > 0:
+            room_state = 'lan_wan_blocked'
+            room_state_label = (
+                f"Ngắt Internet LAN→WAN ({online_clients_cnt} PC nội bộ)"
+                if online_clients_cnt > 0
+                else "Ngắt Internet LAN→WAN (0 PC)"
+            )
+        elif online_clients_cnt > 0:
             room_state = 'open_active'
             room_state_label = f"Đang mở học ({online_clients_cnt} PC online)"
         elif lan_ports_up > 0:
@@ -560,6 +724,32 @@ def _poll_gcc6010_router(room, target_ip, https_port, username, password, pc_mac
         else:
             room_state = 'closed_cb_off'
             room_state_label = "Phòng đóng cửa / Tắt CB (LAN DOWN)"
+
+        if lan_to_wan_blocked:
+            exc_list = lan_block_info.get('allow_exceptions') or []
+            exc_txt = (
+                " • Ngoại lệ GV: " + ", ".join(f"{e['src_ip']} ({e['name']})" for e in exc_list)
+                if exc_list else ""
+            )
+            sched_txt = (
+                f" • Lịch: {lan_block_info['schedule_name']} ({lan_block_info['schedule_window']})"
+                if lan_block_info.get('schedule_name')
+                else f" ({lan_block_info.get('schedule_window') or '24/7'})"
+            )
+            diag_note = (
+                f"Cổng {active_wan.get('portName') or 'WAN'} UP (Ping {ping_ms}ms) • "
+                f"ĐANG NGẮT INTERNET LAN→WAN theo Firewall rule '{lan_block_info.get('rule_name')}'"
+                f"{sched_txt}{exc_txt} • Cổng LAN vật lý: {lan_ports_up} UP, {online_clients_cnt} PC nội bộ."
+            )
+        else:
+            diag_note = (
+                f"Cổng {active_wan.get('portName') or 'WAN'} đang UP 1Gbps (Ping {ping_ms}ms) • "
+                + (
+                    f"{lan_ports_up} cổng LAN UP, có {online_clients_cnt} máy tính đang hoạt động."
+                    if lan_ports_up > 0
+                    else f"Tất cả cổng LAN đều DOWN -> Phòng {room} hiện đang tắt CB điện / tắt Switch nội bộ (Lưu vết ARP: {arp_total_cnt} máy)."
+                )
+            )
 
         telemetry = {
             'connected_api': True,
@@ -578,6 +768,8 @@ def _poll_gcc6010_router(room, target_ip, https_port, username, password, pc_mac
             'lan_netmask': ov.get('lanNetmask') or '255.255.255.0',
             'lan_ports_up': lan_ports_up,
             'wan_ports_up': wan_ports_up,
+            'lan_to_wan_blocked': lan_to_wan_blocked,
+            'lan_block_info': lan_block_info,
             'rx_rate_bps': rx_rate,
             'tx_rate_bps': tx_rate,
             'rx_rate_str': format_rate_human(rx_rate),
@@ -594,14 +786,7 @@ def _poll_gcc6010_router(room, target_ip, https_port, username, password, pc_mac
             'arp_count': arp_total_cnt,
             'ports': ports_clean,
             'devices': merged_devices,
-            'diagnostic_note': (
-                f"Cổng {active_wan.get('portName') or 'WAN'} đang UP 1Gbps (Ping {ping_ms}ms) • "
-                + (
-                    f"{lan_ports_up} cổng LAN UP, có {online_clients_cnt} máy tính đang hoạt động."
-                    if lan_ports_up > 0
-                    else f"Tất cả cổng LAN đều DOWN -> Phòng {room} hiện đang tắt CB điện / tắt Switch nội bộ (Lưu vết ARP: {arp_total_cnt} máy)."
-                )
-            )
+            'diagnostic_note': diag_note
         }
 
         return {

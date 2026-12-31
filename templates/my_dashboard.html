@@ -19,7 +19,7 @@
             <button class="nav-link active fw-bold px-2 px-md-4 py-2 rounded-pill small text-nowrap" id="bookings-tab" data-bs-toggle="pill" data-bs-target="#bookings" type="button" role="tab"><i class="bi bi-calendar-check me-1"></i>Mượn phòng</button>
         </li>
         <li class="nav-item" role="presentation">
-            <button class="nav-link fw-bold px-2 px-md-4 py-2 rounded-pill small text-nowrap" id="issues-tab" data-bs-toggle="pill" data-bs-target="#issues" type="button" role="tab"><i class="bi bi-tools me-1"></i>Báo sự cố</button>
+            <button class="nav-link fw-bold px-2 px-md-4 py-2 rounded-pill small text-nowrap" id="issues-tab" data-bs-toggle="pill" data-bs-target="#issues" type="button" role="tab"><i class="bi bi-tools me-1"></i>Hỗ trợ kỹ thuật</button>
         </li>
         <li class="nav-item" role="presentation">
             <button class="nav-link fw-bold px-2 px-md-4 py-2 rounded-pill small text-nowrap" id="cancels-tab" data-bs-toggle="pill" data-bs-target="#cancels" type="button" role="tab"><i class="bi bi-exclamation-triangle me-1"></i>Báo Vắng</button>
@@ -44,7 +44,11 @@
                             
                             <div class="card-body p-4">
                                 <div class="d-flex justify-content-between align-items-start mb-3">
-                                    <span class="badge bg-primary bg-opacity-10 text-primary border border-primary px-3 rounded-pill">P.{{ b.room }}</span>
+                                    {% if b.purpose and 'thi' in b.purpose|lower %}
+                                        <span class="badge bg-warning bg-opacity-25 text-dark border border-warning px-3 rounded-pill">P.{{ b.room }} • PHÒNG THI</span>
+                                    {% else %}
+                                        <span class="badge bg-primary bg-opacity-10 text-primary border border-primary px-3 rounded-pill">P.{{ b.room }}</span>
+                                    {% endif %}
                                     
                                     {% if b.status == 'Approved' %}
                                         <span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>Đã duyệt</span>
@@ -55,10 +59,14 @@
                                     {% endif %}
                                 </div>
                                 <h5 class="fw-bold mb-1">{{ b.subject_name }}</h5>
-                                <p class="text-muted small mb-3">Thứ {{ b.day_of_week }} | Tiết {{ b.start_period }}-{{ b.end_period }}</p>
-                                
+                                <p class="text-muted small mb-3">
+                                    {% if b.study_period %}<strong>Ngày {{ b.study_period }}</strong> • {% endif %}Thứ {{ b.day_of_week }} | Tiết {{ b.start_period }}-{{ b.end_period }}
+                                </p>
                                 <div class="bg-light p-3 rounded-3 small text-secondary mb-3">
-                                    <i class="bi bi-info-circle me-1"></i>{{ b.purpose }}
+                                    <div><i class="bi bi-info-circle me-1"></i><strong>Mục đích:</strong> {{ b.purpose }}</div>
+                                    {% if b.internet_requirement %}
+                                        <div class="mt-1 text-danger preserve-newlines"><strong>Internet (Thi):</strong> {{ b.internet_requirement }}</div>
+                                    {% endif %}
                                 </div>
 
                                 {% if b.admin_note %}

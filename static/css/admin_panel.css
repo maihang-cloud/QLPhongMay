@@ -991,3 +991,197 @@ body.admin-dark-mode .subnav-pill.active {
     border-color: #58A6FF !important;
     color: #FFFFFF !important;
 }
+
+/* =========================================================================
+   ROUTER DETAIL MODAL (#routerDetailModal) — LIGHT & DARK MODE (room_61_preview)
+   ========================================================================= */
+.rd-port-tile {
+    min-width: 78px;
+    border-width: 1.5px;
+    border-style: solid;
+    transition: transform 0.12s ease;
+}
+.rd-port-tile .rd-port-bar {
+    width: 32px;
+    height: 10px;
+}
+.rd-port-tile .rd-port-name {
+    font-size: 0.74rem;
+    color: #0F172A;
+}
+.rd-port-tile .rd-port-role {
+    font-size: 0.66rem;
+}
+.rd-port-tile .rd-port-speed {
+    font-size: 0.64rem;
+}
+.rd-port-tile.is-up {
+    background-color: #DCFCE7;
+    border-color: #16A34A;
+}
+.rd-port-tile.is-up .rd-port-bar { background-color: #16A34A; }
+.rd-port-tile.is-up .rd-port-role,
+.rd-port-tile.is-up .rd-port-speed { color: #15803D; }
+
+.rd-port-tile.is-down {
+    background-color: #E2E8F0;
+    border-color: #94A3B8;
+    opacity: 0.78;
+}
+.rd-port-tile.is-down .rd-port-bar { background-color: #64748B; }
+.rd-port-tile.is-down .rd-port-role,
+.rd-port-tile.is-down .rd-port-speed { color: #475569; }
+
+/* Dark Mode Palette cho #routerDetailModal */
+body.admin-dark-mode #routerDetailModal .modal-content {
+    background-color: #0D1117 !important;
+    border: 1px solid #30363D !important;
+}
+body.admin-dark-mode #routerDetailModal .modal-header {
+    background: #161B22 !important;
+    border-bottom: 1px solid #30363D !important;
+}
+body.admin-dark-mode #routerDetailModal .modal-body {
+    background-color: #0D1117 !important;
+}
+body.admin-dark-mode #routerDetailModal .card {
+    background-color: #161B22 !important;
+    border: 1px solid #30363D !important;
+    box-shadow: none !important;
+}
+body.admin-dark-mode #routerDetailModal #rdMetricsGrid .bg-light {
+    background-color: #0D1117 !important;
+    border: 1px solid #30363D !important;
+}
+body.admin-dark-mode #routerDetailModal #rdDiagnosticBox {
+    background-color: #0D1117 !important;
+    border: 1px solid #D29922 !important;
+    color: #E6EDF3 !important;
+}
+body.admin-dark-mode #routerDetailModal #rdDiagnosticBox .border-warning-subtle {
+    border-color: #30363D !important;
+}
+body.admin-dark-mode #routerDetailModal .rd-port-tile.is-up {
+    background-color: #0D1117 !important;
+    border: 2px solid #3FB950 !important;
+}
+body.admin-dark-mode #routerDetailModal .rd-port-tile.is-up .rd-port-bar {
+    background-color: #3FB950 !important;
+}
+body.admin-dark-mode #routerDetailModal .rd-port-tile.is-up .rd-port-name {
+    color: #E6EDF3 !important;
+}
+body.admin-dark-mode #routerDetailModal .rd-port-tile.is-up .rd-port-role {
+    color: #3FB950 !important;
+}
+body.admin-dark-mode #routerDetailModal .rd-port-tile.is-up .rd-port-speed {
+    color: #8B949E !important;
+}
+body.admin-dark-mode #routerDetailModal .rd-port-tile.is-down {
+    background-color: #0D1117 !important;
+    border: 1px solid #30363D !important;
+    opacity: 0.62;
+}
+body.admin-dark-mode #routerDetailModal .rd-port-tile.is-down .rd-port-bar {
+    background-color: #6E7681 !important;
+}
+body.admin-dark-mode #routerDetailModal .rd-port-tile.is-down .rd-port-name {
+    color: #C9D1D9 !important;
+}
+body.admin-dark-mode #routerDetailModal .rd-port-tile.is-down .rd-port-role,
+body.admin-dark-mode #routerDetailModal .rd-port-tile.is-down .rd-port-speed {
+    color: #8B949E !important;
+}
+body.admin-dark-mode #routerDetailModal .btn-group .btn {
+    background-color: #0D1117;
+    border-color: #30363D;
+    color: #8B949E;
+}
+body.admin-dark-mode #routerDetailModal .btn-group .btn:hover {
+    background-color: #21262D;
+    color: #E6EDF3;
+}
+body.admin-dark-mode #routerDetailModal .btn-group .btn-outline-primary.active {
+    background-color: #2F81F7 !important;
+    border-color: #58A6FF !important;
+    color: #FFFFFF !important;
+}
+body.admin-dark-mode #routerDetailModal .btn-group .btn-outline-success.active {
+    background-color: rgba(63, 185, 80, 0.22) !important;
+    border-color: #3FB950 !important;
+    color: #3FB950 !important;
+}
+body.admin-dark-mode #routerDetailModal .btn-group .btn-outline-warning.active {
+    background-color: rgba(210, 153, 34, 0.22) !important;
+    border-color: #D29922 !important;
+    color: #E3B341 !important;
+}
+body.admin-dark-mode #routerDetailModal thead.table-dark th {
+    background-color: #0D1117 !important;
+    color: #8B949E !important;
+    border-bottom: 1px solid #30363D !important;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+body.admin-dark-mode #routerDetailModal tbody tr:hover td {
+    background-color: #0D1117 !important;
+}
+
+
+/* Cấu hình khung giờ 4 Ca học */
+.ca-time-group .ca-time-input {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-variant-numeric: tabular-nums;
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.4;
+    padding: 0.4rem 0.6rem;
+    min-width: 0;
+    flex: 1 1 0;
+}
+.ca-time-group .ca-time-sep {
+    font-size: 0.85rem;
+    padding: 0.4rem 0.55rem;
+    user-select: none;
+}
+
+/* Bảng Nhật ký Công việc thường nhật (Desktop) - kích cỡ chữ đồng nhất */
+.wl-desktop-table {
+    min-width: 1120px;
+    font-size: 0.82rem;
+}
+.wl-desktop-table thead th {
+    font-size: 0.74rem;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    vertical-align: middle;
+    padding-top: 0.75rem;
+    padding-bottom: 0.75rem;
+}
+.wl-desktop-table tbody td {
+    font-size: 0.82rem;
+    line-height: 1.45;
+    vertical-align: middle;
+    padding-top: 0.7rem;
+    padding-bottom: 0.7rem;
+}
+.wl-desktop-table .wl-date-text {
+    font-size: 0.82rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.wl-desktop-table .wl-badge-uniform {
+    font-size: 0.74rem !important;
+    line-height: 1.25;
+}
+.wl-desktop-table .wl-content-text {
+    font-size: 0.82rem;
+    line-height: 1.48;
+    word-break: break-word;
+}
+.wl-desktop-table .wl-note-box {
+    font-size: 0.8rem;
+    line-height: 1.45;
+    word-break: break-word;
+}

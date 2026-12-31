@@ -1,0 +1,226 @@
+    <!-- TAB THỜI KHÓA BIỂU (CHẾ ĐỘ GOOGLE CALENDAR THEO TUẦN) -->
+    <div class="tab-pane fade {% if active_tab == 'timetable' %}show active{% endif %} admin-wrapper-font" id="timetable" role="tabpanel">
+        {% set selected_day = request.args.get('timetable_day', 'all') %}
+        <!-- Thanh công cụ Google Calendar & Chọn phòng -->
+        <div class="gcal-toolbar mb-3">
+            <!-- Hàng 1: Nút Hôm nay, < >, Nhãn Tuần và Nút + Thêm Lịch -->
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <div class="d-flex align-items-center gap-1">
+                    <a href="{{ url_for('admin_panel', tab='timetable', room=selected_room, timetable_date=today_date_str, timetable_day=selected_day) }}" class="btn-gcal">
+                        Hôm nay
+                    </a>
+                    <a href="{{ url_for('admin_panel', tab='timetable', room=selected_room, timetable_date=prev_week_date_str, timetable_day=selected_day) }}" class="btn-gcal px-2" title="Tuần trước">‹</a>
+                    <a href="{{ url_for('admin_panel', tab='timetable', room=selected_room, timetable_date=next_week_date_str, timetable_day=selected_day) }}" class="btn-gcal px-2" title="Tuần kế tiếp">›</a>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <div class="week-range-badge">
+                        <i class="bi bi-calendar3 me-1"></i>{{ week_range_label }}
+                    </div>
+                    <a href="{{ url_for('print_door_schedule', mode='day', date=timetable_date_str) }}" target="_blank" data-no-ajax="true" class="btn btn-sm btn-warning fw-bold shadow-sm px-3 py-1" style="font-size: 0.78rem; border-radius: 8px;" title="In Phiếu Lịch Mở Cửa Phòng Máy A4">
+                        <i class="bi bi-printer-fill me-1"></i>In Lịch Mở Cửa
+                    </a>
+                    <button type="button" class="btn btn-sm btn-primary-saas fw-bold shadow-sm px-3 py-1" style="font-size: 0.78rem; border-radius: 8px;" data-bs-toggle="modal" data-bs-target="#addScheduleModal" onclick="prepareAddScheduleModal('timetable', '{{ selected_room }}')">
+                        + Thêm Lịch
+                    </button>
+                </div>
+            </div>
+
+            <!-- Hàng 2: Lưới 50% - 50% Chọn Phòng & Chọn Ngày -->
+            <form action="{{ url_for('admin_panel') }}" method="GET" class="row g-2 mb-2">
+                <input type="hidden" name="tab" value="timetable">
+                <input type="hidden" name="timetable_day" value="{{ selected_day }}">
+                <div class="col-6 col-md-4">
+                    <select class="form-select form-select-sm fw-bold text-primary border-secondary-subtle shadow-none" name="room" onchange="submitAdminFormAjax(this.form)" style="font-size: 0.82rem;">
+                        {% for r in rooms %}
+                            <option value="{{ r }}" {% if selected_room == r %}selected{% endif %}>Phòng {{ r }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-6 col-md-4">
+                    <input type="date" class="form-control form-control-sm fw-semibold border-secondary-subtle shadow-none" name="timetable_date" value="{{ timetable_date_str }}" onchange="submitAdminFormAjax(this.form)" style="font-size: 0.82rem;">
+                </div>
+                <div class="col-12 col-md-4 d-none d-md-flex align-items-center justify-content-end gap-2">
+                    <span class="badge bg-success bg-opacity-10 text-success border border-success px-2 py-1" style="font-size: 0.72rem;">Đang mở cửa</span>
+                    <span class="badge bg-danger bg-opacity-10 text-danger border border-danger px-2 py-1" style="font-size: 0.72rem;">Đang khóa (KT sớm / Báo vắng)</span>
+                </div>
+            </form>
+
+            <!-- Hàng 3: Dãy nút chọn nhanh Thứ (T2 - T7 & Tuần) -->
+            <div class="tt-day-pills mb-2 mb-md-0">
+                {% for d in range(2, 8) %}
+                    <a href="{{ url_for('admin_panel', tab='timetable', room=selected_room, timetable_date=timetable_date_str, timetable_day=d) }}"
+                       class="tt-day-pill {% if selected_day == d|string %}active{% endif %}">
+                        T{{ d }}
+                    </a>
+                {% endfor %}
+                <a href="{{ url_for('admin_panel', tab='timetable', room=selected_room, timetable_date=timetable_date_str, timetable_day='all') }}"
+                   class="tt-day-pill {% if selected_day == 'all' %}active{% endif %}">
+                    Tuần
+                </a>
+            </div>
+
+            <!-- Hàng chú thích gọn trên Mobile -->
+            <div class="d-flex d-md-none justify-content-between align-items-center pt-2 border-top text-muted" style="font-size: 0.72rem;">
+                <span><span class="badge bg-success">Mở</span> Đang mở cửa</span>
+                <span><span class="badge bg-danger">Khóa</span> Đang khóa</span>
+                <span>Chạm nút trên môn để đổi</span>
+            </div>
+        </div>
+
+        <div class="card shadow-sm border-0 rounded-4 overflow-hidden">
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                <table class="table table-bordered mb-0" style="table-layout: fixed; {% if selected_day == 'all' %}min-width: 1080px;{% else %}min-width: 100%;{% endif %}">
+                    <thead class="text-center align-middle" style="background-color: #f8fafc;">
+                        <tr style="height: 60px;">
+                            <th style="width: 68px;" class="text-muted fw-semibold small border-bottom-0 tt-sticky-col">Tiết</th>
+                            {% for d in range(2, 8) %}
+                                {% if selected_day == 'all' or selected_day == d|string %}
+                                {% set dh = day_headers[d] %}
+                                <th class="border-bottom-0" style="{% if dh['is_today'] %}background-color: #F0FDFA; border-bottom: 3px solid #0D9488 !important;{% endif %}">
+                                    <div class="fw-bold {% if dh['is_today'] %}text-primary{% else %}text-dark{% endif %}">
+                                        Thứ {{ d }}{% if dh['is_today'] %} (Hôm nay){% endif %}
+                                    </div>
+                                    <div class="{% if dh['is_today'] %}text-primary fw-semibold{% else %}text-muted fw-normal{% endif %}" style="font-size: 0.75rem;">
+                                        {{ dh['date_str'] }}
+                                    </div>
+                                </th>
+                                {% endif %}
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td class="p-0 border-end position-relative tt-sticky-col" style="background-color: #f8fafc;">
+                                <div style="height: 780px; position: relative;">
+                                    {% for tiet in range(1, 11) %}
+                                        <div class="text-center text-muted small fw-semibold" style="position: absolute; top: {{ (tiet-1)*100/10 }}%; width: 100%; border-top: {% if tiet == 6 %}2px solid #cbd5e1{% else %}1px solid #e2e8f0{% endif %}; height: {{ 100/10 }}%; display: flex; align-items: flex-start; justify-content: center; padding-top: 6px;">
+                                            T.{{ tiet }}
+                                        </div>
+                                    {% endfor %}
+                                </div>
+                            </td>
+                            
+                            {% for day in range(2, 8) %}
+                                {% if selected_day == 'all' or selected_day == day|string %}
+                                {% set dh = day_headers[day] %}
+                                <td class="p-0 position-relative border-end" style="width: {% if selected_day == 'all' %}calc(100%/6){% else %}100%{% endif %}; {% if dh['is_today'] %}background-color: #F0FDFA;{% else %}background-color: #ffffff;{% endif %}">
+                                <div style="height: 780px; position: relative;">
+                                    {% for i in range(10) %}
+                                        <div style="position: absolute; top: {{ i*100/10 }}%; width: 100%; height: 1px; background-color: {% if i == 5 %}#cbd5e1{% else %}#f1f5f9{% endif %};"></div>
+                                    {% endfor %}
+                                    
+                                    {% for block in week_data[day] %}
+                                        {% set mon = block['data'] %}
+                                        {% set card_theme = 'tt-theme-blue' %}
+                                        {% set badge_bg = 'bg-primary' %}
+                                        {% set badge_outline = 'text-primary border-primary' %}
+                                        {% if 'VLKT' in mon['department'] or 'Vật lý' in mon['department'] %}
+                                            {% set card_theme = 'tt-theme-amber' %}
+                                            {% set badge_bg = 'bg-warning text-dark' %}
+                                            {% set badge_outline = 'text-dark border-warning' %}
+                                        {% elif 'Toán' in mon['department'] %}
+                                            {% set card_theme = 'tt-theme-green' %}
+                                            {% set badge_bg = 'bg-success' %}
+                                            {% set badge_outline = 'text-success border-success' %}
+                                        {% endif %}
+                                        
+                                        {% set mon_is_exam = (mon['is_exam'] or mon['schedule_type'] == 'exam') %}
+                                        <div class="p-1" style="position: absolute; top: {{ block['top'] }}%; height: {{ block['height'] }}%; width: 100%; z-index: 2;">
+                                            {% if mon['is_ended_early'] %}
+                                            <div class="tt-course-card tt-theme-ended">
+                                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-1">
+                                                    <span class="badge bg-danger text-white" style="font-size: 0.61rem;">KHÓA CỬA • KT SỚM</span>
+                                                    <span class="badge bg-secondary text-white" style="font-size: 0.61rem;">{% if mon_is_exam %}Lịch Thi{% else %}Dừng T.{{ mon['stopped_week'] }}/{{ mon['num_weeks'] }}{% endif %}</span>
+                                                </div>
+                                                <div class="tt-subject-title text-decoration-line-through text-secondary" title="{{ mon['subject_name'] }} ({{ mon['class_code'] }})">
+                                                    {{ mon['subject_name'] }} {% if mon['class_code'] %}({{ mon['class_code'] }}){% endif %}
+                                                </div>
+                                                <div class="text-secondary" style="font-size: 0.69rem;">
+                                                    {% if mon_is_exam %}
+                                                        {{ mon['exam_time_range'] if mon['exam_time_range'] else ('T.' ~ mon['start_period'] ~ ' - ' ~ mon['end_period']) }} • Ngày {{ mon['start_date_str'] }}
+                                                    {% else %}
+                                                        T.{{ mon['start_period'] }} - {{ mon['end_period'] }} • BĐ: {{ mon['start_date_str'] }}
+                                                    {% endif %}
+                                                </div>
+                                                {% if block['height'] >= 30 %}
+                                                <div class="p-1 px-2 rounded bg-white border border-danger-subtle mt-1 text-danger" style="font-size: 0.67rem; line-height: 1.3;">
+                                                    <strong>Đã báo kết thúc sớm</strong>{% if mon['ended_early_date'] %} ({{ mon['ended_early_date'] }}){% endif %}. Không mở cửa phòng.
+                                                </div>
+                                                {% endif %}
+                                                <div class="mt-auto d-flex justify-content-end pt-1">
+                                                    <form action="{{ url_for('toggle_early_end', schedule_id=mon['id']) }}" method="POST" class="m-0">
+                                                        <input type="hidden" name="return_tab" value="timetable">
+                                                        <input type="hidden" name="room" value="{{ selected_room }}">
+                                                        <input type="hidden" name="timetable_date" value="{{ timetable_date_str }}">
+                                                        <input type="hidden" name="timetable_day" value="{{ selected_day }}">
+                                                        <button type="submit" class="tt-mini-btn text-primary border-primary">Khôi phục / Mở lại</button>
+                                                    </form>
+                                                </div>
+                                            </div>
+                                            {% elif mon['is_cancelled_on_date'] %}
+                                            <div class="tt-course-card tt-theme-ended">
+                                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-1">
+                                                    <span class="badge bg-danger text-white" style="font-size: 0.61rem;">KHÓA CỬA • BÁO VẮNG</span>
+                                                    <span class="badge bg-secondary text-white" style="font-size: 0.61rem;">Nghỉ {{ dh['short_date'] }}</span>
+                                                </div>
+                                                <div class="tt-subject-title text-decoration-line-through text-secondary" title="{{ mon['subject_name'] }} ({{ mon['class_code'] }})">
+                                                    {{ mon['subject_name'] }} {% if mon['class_code'] %}({{ mon['class_code'] }}){% endif %}
+                                                </div>
+                                                <div class="text-secondary text-truncate" style="font-size: 0.69rem;">
+                                                    T.{{ mon['start_period'] }} - {{ mon['end_period'] }} • GV: {{ mon['cancel_teacher'] or mon['department'] }}
+                                                </div>
+                                                {% if block['height'] >= 25 %}
+                                                <div class="p-1 px-2 rounded bg-white border border-danger-subtle mt-1 text-danger" style="font-size: 0.67rem; line-height: 1.3;">
+                                                    <strong>Báo vắng đã duyệt ({{ mon['cancel_date_str'] }})</strong>{% if mon['cancel_reason'] %}: {{ mon['cancel_reason'] }}{% endif %}. Không mở cửa phòng.
+                                                </div>
+                                                {% endif %}
+                                            </div>
+                                            {% else %}
+                                            <div class="tt-course-card {{ card_theme }}">
+                                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-1">
+                                                    <span class="badge {% if mon_is_exam %}bg-danger{% else %}{{ badge_bg }}{% endif %} text-white" style="font-size: 0.62rem;">{% if mon_is_exam %}LỊCH THI{% else %}MỞ PHÒNG{% endif %}</span>
+                                                    <span class="badge bg-white {{ badge_outline }} border" style="font-size: 0.62rem;">Tuần {{ mon['week_num'] }} / {{ mon['num_weeks'] }}</span>
+                                                </div>
+                                                <div class="tt-subject-title" title="{{ mon['subject_name'] }} ({{ mon['class_code'] }})">
+                                                    {{ mon['subject_name'] }} {% if mon['class_code'] %}({{ mon['class_code'] }}){% endif %}
+                                                </div>
+                                                <div style="font-size: 0.69rem; opacity: 0.9;" class="text-truncate">
+                                                    {% if mon_is_exam %}
+                                                        {{ mon['department'] }} • {{ mon['exam_time_range'] if mon['exam_time_range'] else ('T.' ~ mon['start_period'] ~ '-' ~ mon['end_period']) }} • Ngày {{ mon['start_date_str'] }}
+                                                    {% else %}
+                                                        {{ mon['department'] }} • T.{{ mon['start_period'] }}-{{ mon['end_period'] }} • BĐ: {{ mon['start_date_str'][:5] }}
+                                                    {% endif %}
+                                                </div>
+                                                <div class="mt-auto d-flex justify-content-between align-items-center pt-1 gap-1">
+                                                    <button type="button"
+                                                            class="tt-mini-btn text-dark"
+                                                            onclick="openUpdateWeeksModal({{ mon['id'] }}, '{{ mon['subject_name']|e }}', 'P.{{ mon['room'] }}', {{ mon['num_weeks'] }}, 'timetable')">
+                                                        {{ mon['num_weeks'] }} tuần
+                                                    </button>
+                                                    <form action="{{ url_for('toggle_early_end', schedule_id=mon['id']) }}" method="POST" class="m-0">
+                                                        <input type="hidden" name="return_tab" value="timetable">
+                                                        <input type="hidden" name="room" value="{{ selected_room }}">
+                                                        <input type="hidden" name="timetable_date" value="{{ timetable_date_str }}">
+                                                        <input type="hidden" name="timetable_day" value="{{ selected_day }}">
+                                                        <button type="submit" class="tt-mini-btn text-danger border-danger" onclick="return confirm('Đánh dấu môn {{ mon['subject_name']|e }} kết thúc sớm? Hệ thống sẽ báo Khóa cửa phòng và giải phóng phòng trống.');">
+                                                            KT sớm
+                                                        </button>
+                                                    </form>
+                                                </div>
+                                            </div>
+                                            {% endif %}
+                                        </div>
+                                    {% endfor %}
+                                </div>
+                            </td>
+                            {% endif %}
+                            {% endfor %}
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </div>
+        </div>
+    </div>
+

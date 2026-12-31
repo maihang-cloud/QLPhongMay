@@ -1,0 +1,93 @@
+    <!-- TAB ROUTER: GIÁM SÁT 8 ROUTER LAB (6 AIRPRO + 2 GCC6010) -->
+    <div class="tab-pane fade {% if active_tab in ('router', 'network') %}show active{% endif %} admin-wrapper-font" id="router" role="tabpanel">
+        <!-- [#QTTB-03] HÀNG 2: TRUNG TÂM GIÁM SÁT 8 ROUTER GRANDSTREAM (GCC6010 & GWN7062G) -->
+        <div class="dash-section-card mb-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <h6 class="fw-bold mb-0 text-dark">
+                        <i class="bi bi-router-fill text-primary me-1"></i>Trung tâm Giám sát Router Lab
+                    </h6>
+                    <div class="text-muted" style="font-size: 0.74rem;" id="netSyncStatusText">
+                        Giao thức: <strong>WebSocket Realtime (Port 443) + Ping WAN</strong> • Cập nhật lúc:
+                        <span id="lastNetUpdateLabel" class="fw-semibold text-primary">{{ dashboard_stats['last_net_update'] or 'Vừa xong' }}</span>
+                    </div>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-primary fw-bold py-1 px-2.5" style="font-size: 0.75rem;" onclick="openRouterConfigModal()">
+                        <i class="bi bi-gear-fill me-1"></i>Cấu hình IP WAN / Port / Account
+                    </button>
+                    <button type="button" class="btn btn-sm btn-success fw-bold py-1 px-2.5" style="font-size: 0.75rem;" id="btnPingNow" onclick="triggerPingNow()">
+                        <i class="bi bi-arrow-repeat me-1"></i>Quét Realtime 8 Router
+                    </button>
+                </div>
+            </div>
+
+            <!-- Lưới 8 Thẻ Router Phòng máy (Lớp 1) -->
+            <div class="room-status-grid" id="roomStatusGrid">
+                {% for rc in dashboard_stats['room_live_cards'] %}
+                {% set safe_id = rc['room']|replace('.', '_') %}
+                {% set is_off = (rc['net_status'] == 'offline') %}
+                {% set r_state = rc['room_state'] or 'wan_ping_only' %}
+                <div class="room-node {% if is_off %}status-offline{% elif r_state == 'closed_cb_off' %}status-warn{% else %}status-online{% endif %} p-2.5"
+                     id="room-node-{{ safe_id }}"
+                     data-room="{{ rc['room'] }}"
+                     style="cursor: pointer; transition: transform 0.15s ease, box-shadow 0.15s ease;"
+                     onclick="openRouterDetailModal('{{ rc['room'] }}')">
+                    <!-- Hàng 1: Tên Phòng + Model Badge -->
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <div class="d-flex align-items-center gap-1">
+                            <strong style="font-size: 0.9rem; color: #0F172A;">Phòng {{ rc['room'] }}</strong>
+                            <span class="badge bg-dark text-info fw-semibold" style="font-size: 0.63rem;" id="room-model-{{ safe_id }}">{{ rc['router_model'] }}</span>
+                        </div>
+                        <span class="ping-pill {% if is_off %}ping-err{% elif r_state == 'closed_cb_off' %}ping-warn{% else %}ping-ok{% endif %}" id="room-ping-{{ safe_id }}">
+                            {% if is_off %}Offline{% else %}{{ rc['ping_ms'] or 12 }}ms{% endif %}
+                        </span>
+                    </div>
+
+                    <!-- Hàng 2: Nhãn Trạng thái thông minh (4 mức) -->
+                    <div class="mb-1.5">
+                        <span id="room-state-badge-{{ safe_id }}"
+                              class="badge w-100 text-start py-1 px-2 fw-semibold text-wrap lh-sm {% if r_state == 'open_active' %}bg-success-subtle text-success border border-success-subtle{% elif r_state == 'lan_wan_blocked' %}bg-danger-subtle text-danger border border-danger-subtle{% elif r_state == 'closed_cb_off' %}bg-warning-subtle text-warning-emphasis border border-warning-subtle{% elif r_state == 'offline' %}bg-danger-subtle text-danger border border-danger-subtle{% else %}bg-info-subtle text-info-emphasis border border-info-subtle{% endif %}"
+                              style="font-size: 0.7rem;">
+                            ● {{ rc['room_state_label'] }}
+                        </span>
+                    </div>
+
+                    <!-- Hàng 3: IP WAN & IP LAN -->
+                    <div class="text-muted text-break lh-sm mb-1" style="font-size: 0.69rem;" id="room-ip-{{ safe_id }}">
+                        WAN: <strong class="text-dark">{{ rc['target_ip'] }}:{{ rc['https_port'] }}</strong> • LAN: <span class="text-secondary">{{ rc['lan_ip'] }}</span>
+                    </div>
+
+                    <!-- Hàng 4: Băng thông Down/Up & Thiết bị -->
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-1" style="font-size: 0.71rem;" id="room-bw-{{ safe_id }}">
+                        <span class="fw-semibold text-teal" style="color: #0F766E;">
+                            ⬇ {{ rc['rx_rate_str'] }} | ⬆ {{ rc['tx_rate_str'] }}
+                        </span>
+                        <span class="text-muted" style="font-size: 0.67rem;" id="room-clients-{{ safe_id }}">
+                            PC: <strong>{{ rc['online_clients'] }}</strong> (ARP: {{ rc['arp_count'] }})
+                        </span>
+                    </div>
+
+                    <!-- Hàng 5: Thông tin Ca học / Môn / Thời gian sử dụng + Chi tiết -->
+                    <div class="d-flex justify-content-between align-items-center pt-1 border-top gap-1" style="font-size: 0.68rem;">
+                        {% set ls = rc.get('live_session') or {} %}
+                        <span class="text-muted text-truncate" id="room-sys-{{ safe_id }}">
+                            {% if ls.get('subject_name') %}
+                                {{ ls['ca_label'] }} • {{ ls['subject_name'] }}{% if ls.get('department') %} ({{ ls['department'] }}){% endif %} • {{ ls['active_duration_str'] }}
+                            {% elif rc['cpu_usage'] or rc['mem_usage'] %}
+                                CPU {{ rc['cpu_usage'] }}% • RAM {{ rc['mem_usage'] }}% • {{ rc['temp_c'] }}°C
+                            {% else %}
+                                {{ ls.get('ca_label') or rc['activity_label'] }} • {{ ls.get('active_duration_str', '0 phút') }}
+                            {% endif %}
+                        </span>
+                        <span class="text-primary fw-bold flex-shrink-0" style="font-size: 0.68rem;">
+                            Chi tiết &raquo;
+                        </span>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+
+    </div>
+

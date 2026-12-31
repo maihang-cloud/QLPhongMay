@@ -1,0 +1,243 @@
+    <!-- TAB 1: DASHBOARD TỔNG QUAN & LIVE STATUS PAGE -->
+    <div class="tab-pane fade {% if active_tab == 'dashboard' %}show active{% endif %} admin-wrapper-font" id="dashboard" role="tabpanel">
+        {% set total_pending_tasks = (pending_requests|length) + (pending_issues|length) + (pending_cancellations|length) %}
+
+        <!-- HÀNG 1: 4 THẺ CHỈ SỐ KPI (2x2 trên Mobile, 1x4 trên Desktop) -->
+        <div class="row g-2 g-md-3 mb-3">
+            <div class="col-6 col-lg-3">
+                <div class="dash-kpi-card" style="border-left: 4px solid #0D9488;">
+                    <div class="dash-kpi-title">TỔNG CA HỌC / TUẦN</div>
+                    <div class="dash-kpi-val text-primary">{{ dashboard_stats['total_ca_used'] }}<span class="fs-6 fw-semibold text-muted">/192 ca</span></div>
+                    <div class="dash-kpi-sub">{{ schedule_counts['all'] }} lớp • {{ schedule_counts['active'] }} mở • {{ schedule_counts['locked'] }} khóa</div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="dash-kpi-card" style="border-left: 4px solid #10b981;">
+                    <div class="dash-kpi-title">CÔNG SUẤT KHAI THÁC</div>
+                    <div class="dash-kpi-val text-success">{{ dashboard_stats['utilization_pct'] }}%</div>
+                    <div class="dash-kpi-sub">Trống {{ dashboard_stats['total_ca_free'] }} ca • Cao điểm: Thứ {{ dashboard_stats['peak_dow'] }} ({{ dashboard_stats['peak_dow_pct'] }}%)</div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="dash-kpi-card" style="border-left: 4px solid #f59e0b;">
+                    <div class="dash-kpi-title">CẦN XỬ LÝ NGAY</div>
+                    <div class="dash-kpi-val text-warning">{{ total_pending_tasks }} <span class="fs-6 fw-semibold text-dark">mục</span></div>
+                    <div class="dash-kpi-sub">{{ pending_requests|length }} mượn • {{ pending_issues|length }} sự cố • {{ pending_cancellations|length }} nghỉ</div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="dash-kpi-card" style="border-left: 4px solid #06b6d4;">
+                    <div class="dash-kpi-title">INTERNET / NETWORK</div>
+                    <div class="dash-kpi-val text-info" id="kpiNetworkVal">
+                        {{ dashboard_stats['online_rooms_count'] }}/8
+                        <span class="fs-6 fw-semibold {% if dashboard_stats['offline_rooms_list'] %}text-danger{% else %}text-success{% endif %}">Online</span>
+                    </div>
+                    <div class="dash-kpi-sub" id="kpiNetworkSub">
+                        {% if dashboard_stats['offline_rooms_list'] %}
+                            <span class="text-danger fw-bold">{{ dashboard_stats['offline_rooms_list']|join(', ') }} mất kết nối</span>
+                        {% else %}
+                            <span class="text-success fw-semibold">{{ dashboard_stats['open_active_count'] }} mở học{% if dashboard_stats['lan_blocked_count'] %} • <span class="text-danger">{{ dashboard_stats['lan_blocked_count'] }} ngắt LAN→WAN</span>{% endif %} • {{ dashboard_stats['lan_idle_count'] }} bật Switch • {{ dashboard_stats['closed_cb_count'] }} tắt CB</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- HÀNG 2: BẢNG THỜI KHÓA BIỂU & SỬ DỤNG PC REALTIME (8 PHÒNG) -->
+        <div class="dash-section-card mb-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <div>
+                    <h6 class="fw-bold mb-0 text-dark">
+                        <i class="bi bi-table text-primary me-1"></i>Giám sát Nhanh Thời Khóa Biểu &amp; Sử Dụng PC (8 Phòng)
+                    </h6>
+                    <div class="text-muted" style="font-size: 0.74rem;">
+                        Cập nhật gần nhất: <span class="fw-semibold text-primary" id="overviewLastNetUpdate">{{ dashboard_stats['last_net_update'] or 'Vừa xong' }}</span>
+                    </div>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-primary fw-bold py-1 px-2.5" style="font-size: 0.75rem;" onclick="switchAdminMenu('router', 'router')">
+                        <i class="bi bi-router me-1"></i>Mở Giám sát 8 Router
+                    </button>
+                    <button type="button" class="btn btn-sm btn-success fw-bold py-1 px-2.5" style="font-size: 0.75rem;" onclick="triggerPingNow()">
+                        <i class="bi bi-arrow-repeat me-1"></i>Quét Realtime
+                    </button>
+                </div>
+            </div>
+            <!-- Bảng Thời Khóa Biểu & Sử Dụng PC Realtime (8 Phòng) -->
+            <div class="live-tkb-pc-card" id="liveTkbPcSection">
+                <div class="live-tkb-header">
+                    <div class="fw-bold d-flex align-items-center gap-2" style="font-size: 0.85rem;">
+                        <i class="bi bi-table text-primary"></i>
+                        <span>Bảng Thời Khóa Biểu &amp; Sử Dụng PC (Realtime 8 Phòng)</span>
+                    </div>
+                    <span class="text-muted" style="font-size: 0.73rem;">Nhấp vào từng dòng để xem danh sách PC &amp; chi tiết Router</span>
+                </div>
+                <div class="table-responsive">
+                    <table class="live-tkb-pc-table">
+                        <thead>
+                            <tr>
+                                <th>Phòng</th>
+                                <th>Ca học</th>
+                                <th>Mã lớp / Môn học</th>
+                                <th>Đơn vị</th>
+                                <th class="text-center">PC Online (40 PC)</th>
+                                <th class="text-center">Trạng thái</th>
+                            </tr>
+                        </thead>
+                        <tbody id="liveTkbPcTableBody">
+                            {% for rc in dashboard_stats['room_live_cards'] %}
+                            {% set ls = rc.get('live_session') or {} %}
+                            {% set pc_cnt = [rc['online_clients']|int, 40]|min %}
+                            {% set pc_pct = ((pc_cnt / 40.0) * 100)|round(1) %}
+                            {% set has_subj = (ls.get('subject_name') or '') != '' %}
+                            {% set r_state = rc['room_state'] or 'wan_ping_only' %}
+                            <tr onclick="openRouterDetailModal('{{ rc['room'] }}')">
+                                <td class="fw-bold text-nowrap">Phòng {{ rc['room'] }}</td>
+                                <td class="text-nowrap">{{ ls.get('ca_label') or 'Ngoài giờ' }}</td>
+                                <td>
+                                    {% if has_subj %}
+                                        {% if ls.get('class_code') %}<span class="badge bg-info-subtle text-info-emphasis border me-1">{{ ls['class_code'] }}</span>{% endif %}
+                                        <span class="fw-semibold">{{ ls['subject_name'] }}</span>
+                                    {% else %}
+                                        <span class="text-muted fst-italic">Ca trống (Không có lịch)</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ ls.get('department') or '—' }}</td>
+                                <td class="text-center text-nowrap">
+                                    <strong>{{ pc_cnt }}</strong><span class="text-muted">/40</span>
+                                    <span class="text-muted ms-1" style="font-size: 0.74rem;">({{ pc_pct }}%)</span>
+                                </td>
+                                <td class="text-center text-nowrap">
+                                    {% if rc['net_status'] == 'offline' %}
+                                        <span class="badge bg-danger-subtle text-danger border rounded-pill px-2.5">Mất kết nối</span>
+                                    {% elif has_subj and pc_cnt >= 2 %}
+                                        <span class="badge bg-success-subtle text-success border rounded-pill px-2.5">Đang học</span>
+                                    {% elif has_subj and pc_cnt < 2 %}
+                                        <span class="badge bg-warning-subtle text-warning-emphasis border rounded-pill px-2.5">Có lịch • {{ pc_cnt }} PC</span>
+                                    {% elif not has_subj and pc_cnt >= 2 %}
+                                        <span class="badge bg-danger-subtle text-danger border rounded-pill px-2.5">Bật ngoài lịch</span>
+                                    {% else %}
+                                        <span class="badge bg-secondary-subtle text-secondary border rounded-pill px-2.5">Ca trống</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- HÀNG 3: BIỂU ĐỒ PHÂN BỔ CA HỌC & LỊCH TRỰC MỞ/KHÓA CỬA HÔM NAY -->
+        <div class="row g-3">
+            <!-- Biểu đồ 1: So sánh số ca học giữa 8 phòng -->
+            <div class="col-12 col-lg-5">
+                <div class="dash-section-card h-100">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="fw-bold text-dark" style="font-size: 0.9rem;"><i class="bi bi-bar-chart-line text-primary me-1"></i>Tỷ lệ phân bổ ca học theo Phòng</span>
+                        <span class="text-muted" style="font-size: 0.72rem;">Số ca / tuần</span>
+                    </div>
+                    <div class="dash-bar-chart">
+                        {% for r in rooms %}
+                        {% set r_stat = dashboard_stats['room_stats'][r] %}
+                        <div class="dash-bar-col">
+                            <span class="fw-bold text-dark mb-1" style="font-size: 0.72rem;">{{ r_stat['total'] }}</span>
+                            <div class="dash-bar-fill" style="height: {{ r_stat['height_pct'] }}%;" title="Phòng {{ r }}: {{ r_stat['active'] }} ca mở, {{ r_stat['locked'] }} ca khóa"></div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <div class="d-flex justify-content-between px-2 pt-2">
+                        {% for r in rooms %}
+                        <span class="fw-bold text-secondary" style="font-size: 0.74rem; flex: 1; text-align: center;">{{ r }}</span>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+
+            <!-- Biểu đồ 2: Tỷ lệ theo Khoa / Đơn vị -->
+            <div class="col-12 col-md-5 col-lg-3">
+                <div class="dash-section-card h-100">
+                    <div class="fw-bold text-dark mb-2" style="font-size: 0.9rem;"><i class="bi bi-pie-chart text-primary me-1"></i>Tỷ lệ theo Đơn vị</div>
+                    <div class="dash-donut-ring my-2" style="background: {{ dashboard_stats['donut_gradient'] }};">
+                        <div class="dash-donut-hole">
+                            <span>{{ dashboard_stats['total_ca_used'] }}</span>
+                            <small class="text-muted fw-normal" style="font-size: 0.65rem;">ca học</small>
+                        </div>
+                    </div>
+                    <div class="mt-2" style="font-size: 0.75rem; max-height: 155px; overflow-y: auto; padding-right: 2px;">
+                        {% for item in dashboard_stats['dept_items'] %}
+                        <div class="d-flex justify-content-between align-items-center {% if not loop.last %}mb-1{% endif %}">
+                            <span class="d-flex align-items-center text-truncate me-2" title="{{ item['name'] }}">
+                                <span class="d-inline-block rounded-circle me-2 flex-shrink-0" style="width: 10px; height: 10px; background-color: {{ item['color'] }};"></span>
+                                <span class="text-truncate">{{ item['name'] }}</span>
+                            </span>
+                            <strong class="text-nowrap">{{ item['pct'] }}% ({{ item['count'] }})</strong>
+                        </div>
+                        {% else %}
+                        <div class="text-muted text-center small py-2">Chưa có dữ liệu lịch học</div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+
+
+
+            <!-- Widget 3: Các Lớp Không Học / Đóng Cửa -->
+            <div class="col-12 col-md-7 col-lg-4">
+                <div class="dash-section-card h-100">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="fw-bold text-dark d-flex align-items-center gap-1" style="font-size: 0.9rem;">
+                            <i class="bi bi-door-closed text-danger me-1"></i>
+                            <span>Các Lớp Không Học / Đóng Cửa</span>
+                        </span>
+                        <span class="badge bg-primary rounded-pill">Thứ {{ dashboard_stats['display_dow'] }}</span>
+                    </div>
+
+                    <!-- Ca Sáng -->
+                    <div class="p-2 px-3 rounded-3 bg-light border mb-2" style="font-size: 0.78rem;">
+                        <div class="fw-bold text-warning-emphasis mb-2">Ca Sáng (Tiết 1 - 5):</div>
+                        {% if dashboard_stats['morning_closed_groups'] %}
+                            {% for grp in dashboard_stats['morning_closed_groups'] %}
+                            <div class="d-flex align-items-center flex-wrap gap-1 {% if not loop.last %}mb-1.5 pb-1{% endif %}">
+                                <span class="badge rounded-2 fw-bold text-nowrap" style="background-color: #FEE2E2; color: #B91C1C; border: 1px solid #FCA5A5; min-width: 72px; font-size: 0.73rem;">
+                                    {{ grp['period_code'] }}
+                                </span>
+                                <span class="text-muted fw-bold">:</span>
+                                <strong class="text-dark">{{ grp['rooms_str'] }}</strong>
+                                <span class="text-muted" style="font-size: 0.71rem;">{{ grp['note'] }}</span>
+                            </div>
+                            {% endfor %}
+                        {% else %}
+                            <div class="p-1.5 px-2 rounded-2 fw-semibold" style="background-color: #DCFCE7; color: #15803D; border: 1px solid #86EFAC; font-size: 0.74rem;">
+                                Tất cả 8 phòng đều có lịch học (Mở 100%)
+                            </div>
+                        {% endif %}
+                    </div>
+
+                    <!-- Ca Chiều -->
+                    <div class="p-2 px-3 rounded-3 bg-light border" style="font-size: 0.78rem;">
+                        <div class="fw-bold text-info-emphasis mb-2">Ca Chiều (Tiết 6 - 10):</div>
+                        {% if dashboard_stats['afternoon_closed_groups'] %}
+                            {% for grp in dashboard_stats['afternoon_closed_groups'] %}
+                            <div class="d-flex align-items-center flex-wrap gap-1 {% if not loop.last %}mb-1.5 pb-1{% endif %}">
+                                <span class="badge rounded-2 fw-bold text-nowrap" style="background-color: #FEE2E2; color: #B91C1C; border: 1px solid #FCA5A5; min-width: 72px; font-size: 0.73rem;">
+                                    {{ grp['period_code'] }}
+                                </span>
+                                <span class="text-muted fw-bold">:</span>
+                                <strong class="text-dark">{{ grp['rooms_str'] }}</strong>
+                                <span class="text-muted" style="font-size: 0.71rem;">{{ grp['note'] }}</span>
+                            </div>
+                            {% endfor %}
+                        {% else %}
+                            <div class="p-1.5 px-2 rounded-2 fw-semibold" style="background-color: #DCFCE7; color: #15803D; border: 1px solid #86EFAC; font-size: 0.74rem;">
+                                Tất cả 8 phòng đều có lịch học (Mở 100%)
+                            </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+

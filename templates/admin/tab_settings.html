@@ -1,0 +1,847 @@
+    <!-- TAB CẤU HÌNH HỆ THỐNG -->
+    <div class="tab-pane fade {% if active_tab == 'settings' %}show active{% endif %} admin-wrapper-font" id="settings" role="tabpanel">
+        <!-- HEADER TỔNG QUAN TRẠNG THÁI CẤU HÌNH -->
+        <div class="card border-0 shadow-sm rounded-4 mb-3" style="background: linear-gradient(135deg, #0F2942 0%, #0D9488 100%);">
+            <div class="card-body p-3 p-md-4 text-white d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div>
+                    <h5 class="fw-bold mb-1"><i class="bi bi-sliders me-2"></i>Trung tâm Cấu hình &amp; Bảo mật Hệ thống</h5>
+                    <div class="small text-white-50">
+                        Quản lý tập trung Cấu hình IP Ping 8 Phòng máy, Tự động gửi Email SMTP, Mã Passcode Giảng viên và Danh sách Tài khoản.
+                    </div>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <span class="badge rounded-pill px-3 py-2 bg-white text-dark fw-bold shadow-sm">
+                        NetAgent: {{ dashboard_stats['online_rooms_count'] }}/8 Online
+                    </span>
+                    <span class="badge rounded-pill px-3 py-2 {% if email_config and email_config['ready'] %}bg-success text-white{% else %}bg-warning text-dark{% endif %} fw-bold shadow-sm">
+                        {% if email_config and email_config['ready'] %}
+                            Auto-Email: ĐANG BẬT
+                        {% elif email_config and not email_config['enabled'] %}
+                            Auto-Email: ĐANG TẮT
+                        {% else %}
+                            Auto-Email: Chưa đủ cấu hình
+                        {% endif %}
+                    </span>
+                    <span class="badge rounded-pill px-3 py-2 bg-info text-dark fw-bold shadow-sm">
+                        Passcode GV: {{ verified_users|length if verified_users else 0 }} đã kích hoạt
+                    </span>
+                    <span class="badge rounded-pill px-3 py-2 bg-warning text-dark fw-bold shadow-sm">
+                        Phân quyền: {{ admin_permissions|length if admin_permissions else 1 }} tài khoản
+                    </span>
+                    <span class="badge rounded-pill px-3 py-2 {% if booking_status_cfg and booking_status_cfg['enabled'] %}text-white{% else %}bg-danger text-white{% endif %} fw-bold shadow-sm" style="{% if booking_status_cfg and booking_status_cfg['enabled'] %}background-color: #0D9488;{% endif %}">
+                        <i class="bi {% if booking_status_cfg and booking_status_cfg['enabled'] %}bi-unlock-fill{% else %}bi-lock-fill{% endif %} me-1"></i>Cổng Đăng Ký: {% if booking_status_cfg and booking_status_cfg['enabled'] %}ĐANG MỞ{% else %}ĐANG KHÓA{% endif %}
+                    </span>
+                    <span class="badge rounded-pill px-3 py-2 {% if local_admin_cfg and local_admin_cfg['enabled'] %}bg-primary text-white{% else %}bg-secondary text-white{% endif %} fw-bold shadow-sm">
+                        <i class="bi bi-person-lock me-1"></i>Admin Cục Bộ: {% if local_admin_cfg and local_admin_cfg['enabled'] %}ĐANG BẬT{% else %}ĐANG TẮT{% endif %}
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <!-- CARD CẤU HÌNH TRẠNG THÁI CỔNG ĐĂNG KÝ MƯỢN PHÒNG (KHÓA / MỞ) -->
+        <div class="card border-0 shadow-sm rounded-4 mb-3">
+            <div class="card-header bg-white py-3 px-3 px-md-4 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <h6 class="fw-bold text-dark mb-0">
+                        <i class="bi bi-door-closed text-primary me-1"></i>Cấu Hình Trạng Thái Đăng Ký Mượn Phòng (Khóa / Mở Cổng)
+                    </h6>
+                    <small class="text-muted">Kiểm soát thời điểm mở tiếp nhận đơn mượn phòng từ Giảng viên để Admin hoàn tất sắp xếp Thời khóa biểu trước</small>
+                </div>
+                <div>
+                    {% if booking_status_cfg and booking_status_cfg['enabled'] %}
+                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1.5 fw-bold">
+                            <i class="bi bi-unlock-fill me-1"></i>Cổng đang MỞ nhận đơn
+                        </span>
+                    {% else %}
+                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-3 py-1.5 fw-bold">
+                            <i class="bi bi-lock-fill me-1"></i>Cổng đang TẠM KHÓA
+                        </span>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="card-body p-3 p-md-4 bg-light">
+                <form action="{{ url_for('toggle_booking_status') }}" method="POST">
+                    <input type="hidden" name="return_tab" value="settings">
+                    
+                    <div class="row g-3">
+                        <div class="col-12 col-lg-7">
+                            <div class="form-check form-switch p-3 bg-white rounded-3 border mb-3 d-flex justify-content-between align-items-center">
+                                <div>
+                                    <label class="form-check-label fw-bold text-dark d-block fs-6" for="bookingEnabledSwitch">
+                                        Trạng thái Cổng Đăng ký Mượn phòng
+                                    </label>
+                                    <small class="text-muted" id="bookingSwitchLabel">
+                                        {% if booking_status_cfg and booking_status_cfg['enabled'] %}
+                                            <span class="text-success fw-semibold"><i class="bi bi-check-circle-fill me-1"></i>Đang MỞ:</span> Giảng viên có thể truy cập trang và gửi đơn mượn phòng bình thường.
+                                        {% else %}
+                                            <span class="text-danger fw-semibold"><i class="bi bi-lock-fill me-1"></i>Đang KHÓA:</span> Giảng viên sẽ thấy màn hình thông báo tạm ngưng và không thể gửi đơn.
+                                        {% endif %}
+                                    </small>
+                                </div>
+                                <input class="form-check-input ms-2" type="checkbox" role="switch" id="bookingEnabledSwitch" name="booking_enabled" value="1"
+                                       style="width: 2.8em; height: 1.45em; cursor: pointer;"
+                                       {% if booking_status_cfg and booking_status_cfg['enabled'] %}checked{% endif %}
+                                       onchange="updateBookingSwitchHint(this)">
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold text-dark mb-1">
+                                    Thông báo hiển thị cho Giảng viên khi Cổng bị khóa:
+                                </label>
+                                <textarea class="form-control bg-white auto-grow" name="booking_disabled_notice" id="bookingDisabledNotice" rows="3"
+                                          placeholder="Nhập thông báo gửi đến Thầy/Cô khi cổng đăng ký tạm khóa...">{{ booking_status_cfg['notice'] if booking_status_cfg else 'Hệ thống đang tạm khóa đăng ký mượn phòng để Quản trị viên sắp xếp Thời khóa biểu. Quý Thầy/Cô vui lòng quay lại sau!' }}</textarea>
+                                <div class="text-muted mt-1 small" style="font-size: 0.74rem;">
+                                    * Thông báo này sẽ hiển thị trang trọng trên trang Đăng ký khi Giảng viên truy cập lúc cổng đang khóa.
+                                </div>
+                            </div>
+
+                            <div class="d-flex justify-content-end">
+                                <button type="submit" class="btn btn-sm btn-primary fw-bold px-4 py-2 rounded-3 shadow-sm">
+                                    <i class="bi bi-save me-1"></i>Lưu trạng thái Cổng Đăng ký
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="col-12 col-lg-5">
+                            <div class="p-3 bg-white rounded-3 border h-100">
+                                <div class="fw-bold small text-dark mb-2">
+                                    <i class="bi bi-info-circle text-primary me-1"></i>Quy trình Quản lý Lịch mượn phòng:
+                                </div>
+                                <ul class="small text-muted ps-3 mb-0" style="line-height: 1.65;">
+                                    <li class="mb-1.5"><strong class="text-dark">Giai đoạn 1 (Khóa đăng ký):</strong> Khi chuẩn bị học kỳ mới, Quản trị viên <strong>Khóa cổng đăng ký</strong> để cập nhật, import file TKB chính khóa và sắp xếp lịch học ổn định.</li>
+                                    <li class="mb-1.5"><strong class="text-dark">Giai đoạn 2 (Rà soát phòng trống):</strong> Quản trị viên kiểm tra các ca phòng trống trên Bản đồ TKB và Dashboard.</li>
+                                    <li><strong class="text-dark">Giai đoạn 3 (Mở cổng đăng ký):</strong> Quản trị viên <strong>Mở lại cổng đăng ký</strong> để các Khoa/Bộ môn và Giảng viên vào chọn các ca phòng trống phù hợp.</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- CARD CẤU HÌNH ĐĂNG NHẬP ADMIN CỤC BỘ (LOCAL ADMIN) -->
+        <div class="card border-0 shadow-sm rounded-4 mb-3">
+            <div class="card-header bg-white py-3 px-3 px-md-4 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <h6 class="fw-bold text-dark mb-0">
+                        <i class="bi bi-person-lock text-primary me-1"></i>Cấu Hình Đăng Nhập Admin Cục Bộ (Super Admin)
+                    </h6>
+                    <small class="text-muted">Cho phép đăng nhập trang Quản trị bằng tài khoản cục bộ dự phòng bên cạnh Google OAuth</small>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    {% if local_admin_cfg and local_admin_cfg['enabled'] %}
+                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1.5 fw-bold">
+                            <i class="bi bi-check-circle-fill me-1"></i>Đang BẬT ({{ local_admin_cfg['username'] }})
+                        </span>
+                    {% else %}
+                        <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill px-3 py-1.5 fw-bold">
+                            <i class="bi bi-slash-circle me-1"></i>Đang TẮT
+                        </span>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="card-body p-3 p-md-4 bg-light">
+                {% if is_super_admin %}
+                <form action="{{ url_for('update_local_admin_settings') }}" method="POST">
+                    <input type="hidden" name="return_tab" value="settings">
+                    <div class="row g-3">
+                        <div class="col-12 col-lg-7">
+                            <div class="form-check form-switch p-3 bg-white rounded-3 border mb-3 d-flex justify-content-between align-items-center">
+                                <div>
+                                    <label class="form-check-label fw-bold text-dark d-block fs-6" for="localAdminEnabledSwitch">
+                                        Cho phép đăng nhập Admin cục bộ
+                                    </label>
+                                    <small class="text-muted">
+                                        Form đăng nhập cục bộ được <strong>ẩn hoàn toàn khỏi trang <code>/login</code></strong> và chỉ truy cập qua đường dẫn riêng bên dưới.
+                                    </small>
+                                </div>
+                                <input class="form-check-input ms-2" type="checkbox" role="switch" id="localAdminEnabledSwitch" name="local_admin_enabled" value="1"
+                                       style="width: 2.8em; height: 1.45em; cursor: pointer;"
+                                       {% if local_admin_cfg and local_admin_cfg['enabled'] %}checked{% endif %}>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold text-dark mb-1" for="cfgLocalAdminPath">
+                                    Đường dẫn đăng nhập ẩn (URL riêng cho Admin)
+                                </label>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-white text-muted small">{{ request.host_url }}</span>
+                                    <input type="text" class="form-control bg-white font-monospace" id="cfgLocalAdminPath" name="local_admin_path"
+                                           value="{{ local_admin_cfg['login_path'] if local_admin_cfg else 'admin-login' }}"
+                                           pattern="[a-zA-Z0-9_-]{4,}" title="Ít nhất 4 ký tự gồm chữ, số, gạch ngang (-) hoặc gạch dưới (_)" required>
+                                    <button type="button" class="btn btn-outline-primary btn-sm px-3"
+                                            onclick="copyLocalAdminUrl()" title="Sao chép đường dẫn đăng nhập ẩn">
+                                        <i class="bi bi-clipboard me-1"></i>Copy URL
+                                    </button>
+                                </div>
+                                <div class="text-muted mt-1 small" style="font-size: 0.74rem;">
+                                    * Khi tắt công tắc phía trên hoặc đổi đường dẫn, đường dẫn cũ sẽ trả về lỗi <code>404 Not Found</code>.
+                                </div>
+                            </div>
+
+                            <div class="row g-2 mb-3">
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold text-dark mb-1" for="cfgLocalAdminUser">Tên đăng nhập cục bộ</label>
+                                    <input type="text" class="form-control bg-white" id="cfgLocalAdminUser" name="local_admin_username"
+                                           value="{{ local_admin_cfg['username'] if local_admin_cfg else 'admin' }}" required minlength="3">
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold text-dark mb-1" for="cfgLocalAdminDisplay">Tên hiển thị</label>
+                                    <input type="text" class="form-control bg-white" id="cfgLocalAdminDisplay" name="local_admin_display_name"
+                                           value="{{ local_admin_cfg['display_name'] if local_admin_cfg else 'Quản trị viên Cục bộ' }}" required>
+                                </div>
+                            </div>
+
+                            <div class="row g-2 mb-3">
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold text-dark mb-1" for="cfgLocalAdminNewPass">Mật khẩu mới (để trống nếu giữ nguyên)</label>
+                                    <input type="password" class="form-control bg-white" id="cfgLocalAdminNewPass" name="local_admin_new_password"
+                                           placeholder="Tối thiểu 6 ký tự..." autocomplete="new-password">
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold text-dark mb-1" for="cfgLocalAdminConfirmPass">Xác nhận mật khẩu mới</label>
+                                    <input type="password" class="form-control bg-white" id="cfgLocalAdminConfirmPass" name="local_admin_confirm_password"
+                                           placeholder="Nhập lại mật khẩu mới..." autocomplete="new-password">
+                                </div>
+                            </div>
+
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                <small class="text-muted">
+                                    {% if local_admin_cfg and local_admin_cfg['updated_at'] %}
+                                        <i class="bi bi-clock-history me-1"></i>Cập nhật lần cuối: {{ local_admin_cfg['updated_at'] }}
+                                    {% endif %}
+                                </small>
+                                <button type="submit" class="btn btn-sm btn-primary fw-bold px-4 py-2 rounded-3 shadow-sm">
+                                    <i class="bi bi-save me-1"></i>Lưu cấu hình Admin cục bộ
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="col-12 col-lg-5">
+                            <div class="p-3 bg-white rounded-3 border h-100">
+                                <div class="fw-bold small text-dark mb-2">
+                                    <i class="bi bi-shield-lock text-primary me-1"></i>Lưu ý bảo mật:
+                                </div>
+                                <ul class="small text-muted ps-3 mb-0" style="line-height: 1.65;">
+                                    <li class="mb-1.5">Mật khẩu được băm một chiều (Werkzeug hash + salt) trước khi lưu vào SQLite, không lưu mật khẩu thô.</li>
+                                    <li class="mb-1.5">Tự động khóa tạm <strong>5 phút</strong> nếu nhập sai quá <strong>5 lần</strong> liên tiếp từ cùng một địa chỉ IP.</li>
+                                    <li class="mb-1.5">Tài khoản cục bộ đăng nhập với quyền <strong>Super Admin</strong> (toàn quyền quản trị và thay đổi cấu hình).</li>
+                                    <li>Chỉ Super Admin mới có quyền xem hoặc chỉnh sửa mục cấu hình này. Bạn nên đổi mật khẩu mặc định ngay sau khi kiểm tra.</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+                <script>
+                function copyLocalAdminUrl() {
+                    const slugInput = document.getElementById('cfgLocalAdminPath');
+                    const slug = (slugInput ? slugInput.value : 'admin-login').trim().replace(/^\/+|\/+$/g, '');
+                    const fullUrl = window.location.origin + '/' + slug;
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        navigator.clipboard.writeText(fullUrl).then(() => {
+                            alert('Đã sao chép đường dẫn đăng nhập Admin cục bộ:\n' + fullUrl);
+                        });
+                    } else {
+                        prompt('Sao chép đường dẫn đăng nhập Admin cục bộ:', fullUrl);
+                    }
+                }
+                </script>
+                {% else %}
+                <div class="alert alert-secondary mb-0 small rounded-3">
+                    <i class="bi bi-lock-fill me-1"></i>Chỉ <strong>Super Admin</strong> mới có quyền xem và thay đổi cấu hình đăng nhập Admin cục bộ.
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- CARD CẤU HÌNH KHUNG GIỜ 4 CA HỌC (TKB & BÁO CÁO PC) -->
+        <div class="card border-0 shadow-sm rounded-4 mb-3" id="card-ca-time-config">
+            <div class="card-header bg-white py-3 px-3 px-md-4 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <h6 class="fw-bold text-dark mb-0">
+                        <i class="bi bi-clock-fill text-primary me-1"></i>Cấu Hình Khung Giờ 4 Ca Học (TKB &amp; Báo Cáo PC)
+                    </h6>
+                    <small class="text-muted">Thiết lập giờ bắt đầu và kết thúc cho 4 Ca học, áp dụng đồng bộ cho Thời khóa biểu và thống kê tần suất sử dụng PC</small>
+                </div>
+                <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-3 py-1.5 fw-bold">
+                    <i class="bi bi-calendar-range me-1"></i>4 Ca chuẩn
+                </span>
+            </div>
+            <div class="card-body p-3 p-md-4 bg-light">
+                <form action="{{ url_for('save_ca_time_config') }}" method="POST" class="row g-3 align-items-end">
+                    <input type="hidden" name="return_tab" value="settings">
+                    {% for slot in [1, 2, 3, 4] %}
+                    <div class="col-12 col-md-6">
+                        <label class="form-label small fw-bold text-dark mb-1">Ca {{ slot }} (Bắt đầu – Kết thúc)</label>
+                        <div class="input-group ca-time-group">
+                            <input type="time" class="form-control bg-white ca-time-input" name="ca{{ slot }}_start" value="{{ dashboard_stats['ca_times'][slot]['start'] }}" required>
+                            <span class="input-group-text ca-time-sep bg-white text-muted">–</span>
+                            <input type="time" class="form-control bg-white ca-time-input" name="ca{{ slot }}_end" value="{{ dashboard_stats['ca_times'][slot]['end'] }}" required>
+                        </div>
+                    </div>
+                    {% endfor %}
+                    <div class="col-12 d-flex justify-content-end pt-1">
+                        <button type="submit" class="btn btn-sm btn-primary fw-bold px-4 py-2 rounded-3 shadow-sm">
+                            <i class="bi bi-save me-1"></i>Lưu cấu hình giờ 4 Ca
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- CARD 0: DANH SÁCH PHÂN QUYỀN QUẢN TRỊ EMAIL (SUPER ADMIN & CONTRIBUTOR) -->
+        <div class="card border-0 shadow-sm rounded-4 mb-3">
+            <div class="card-header bg-white py-3 px-3 px-md-4 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <h6 class="fw-bold text-dark mb-0"><i class="bi bi-person-badge text-primary me-1"></i>Danh Sách Phân Quyền Email Quản Trị (Super Admin &amp; Contributor)</h6>
+                    <small class="text-muted">Quản lý các tài khoản Email được phép truy cập vào Trang Quản trị hệ thống phòng máy</small>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-3 py-1">
+                        Super Admin: Toàn quyền
+                    </span>
+                    <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle rounded-pill px-3 py-1">
+                        Contributor: Chỉ xem (Read-only)
+                    </span>
+                </div>
+            </div>
+            <div class="card-body p-3 p-md-4 bg-light">
+                <div class="row g-3">
+                    <!-- Cột trái: Quy định phân quyền & Form thêm Contributor (Dành cho Super Admin) -->
+                    <div class="col-12 col-lg-5">
+                        <div class="card border-0 shadow-sm rounded-3 h-100">
+                            <div class="card-body p-3">
+                                <div class="fw-bold text-dark small mb-2">Cấp độ phân quyền trên hệ thống:</div>
+                                <div class="p-2.5 rounded-3 bg-light border mb-2" style="font-size: 0.78rem;">
+                                    <div class="mb-1.5">
+                                        <span class="badge bg-primary me-1">1. Super Admin / Administrator</span>
+                                        <strong class="text-dark">({{ SUPER_ADMIN_EMAIL }})</strong>
+                                        <div class="text-muted mt-0.5">Toàn quyền quản trị: Duyệt/từ chối/xóa yêu cầu, thêm/sửa lịch học, cấu hình hệ thống và thêm/xóa Contributor.</div>
+                                    </div>
+                                    <hr class="my-2">
+                                    <div>
+                                        <span class="badge bg-info text-dark me-1">2. Contributor (Người xem)</span>
+                                        <div class="text-muted mt-0.5">Được phép vào trang Quản trị để xem tất cả các tab (Dashboard, Lịch học, TKB, Yêu cầu, Sự cố, Báo vắng...). <strong>Không có quyền</strong> chỉnh sửa hay thực hiện bất kỳ thao tác duyệt/xóa nào.</div>
+                                    </div>
+                                </div>
+
+                                {% if is_super_admin %}
+                                <form action="{{ url_for('add_admin_permission') }}" method="POST" class="mt-3 pt-2 border-top">
+                                    <input type="hidden" name="return_tab" value="settings">
+                                    <label class="form-label fw-bold text-dark small mb-1">Thêm tài khoản Contributor mới:</label>
+                                    <div class="row g-2">
+                                        <div class="col-12 col-sm-6">
+                                            <input type="email" name="email" class="form-control form-control-sm" placeholder="VD: canbo@hcmus.edu.vn" required>
+                                        </div>
+                                        <div class="col-12 col-sm-6">
+                                            <textarea name="note" rows="1" class="form-control form-control-sm auto-grow" placeholder="Ghi chú (Họ tên / Bộ phận)"></textarea>
+                                        </div>
+                                        <div class="col-12 d-flex justify-content-end mt-2">
+                                            <button type="submit" class="btn btn-sm btn-primary fw-bold px-3">
+                                                + Thêm Contributor
+                                            </button>
+                                        </div>
+                                    </div>
+                                </form>
+                                {% else %}
+                                <div class="alert alert-warning border-0 small mb-0 mt-2 py-2 px-3 rounded-3">
+                                    Chỉ <strong>Super Admin ({{ SUPER_ADMIN_EMAIL }})</strong> mới có quyền thêm hoặc thu hồi tài khoản Contributor.
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Cột phải: Bảng danh sách Email được phân quyền -->
+                    <div class="col-12 col-lg-7">
+                        <div class="card border-0 shadow-sm rounded-3 h-100">
+                            <div class="card-body p-3">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <span class="fw-bold text-dark small">
+                                        Danh sách Email phân quyền hiện tại ({{ admin_permissions|length if admin_permissions else 1 }} tài khoản):
+                                    </span>
+                                </div>
+                                <div class="table-responsive">
+                                    <table class="table table-sm table-hover align-middle mb-0" style="font-size: 0.81rem;">
+                                        <thead class="table-light text-muted">
+                                            <tr>
+                                                <th style="width: 36px;">#</th>
+                                                <th>Email</th>
+                                                <th>Vai trò (Role)</th>
+                                                <th>Quyền hạn &amp; Ghi chú</th>
+                                                <th class="text-end" style="width: 95px;">Thao tác</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {% for ap in admin_permissions %}
+                                            <tr>
+                                                <td class="text-muted">{{ loop.index }}</td>
+                                                <td>
+                                                    <strong class="text-dark">{{ ap['email'] }}</strong>
+                                                    {% if ap['email']|lower == current_user_email|lower %}
+                                                        <span class="badge bg-success-subtle text-success border border-success-subtle ms-1" style="font-size: 0.65rem;">Bạn</span>
+                                                    {% endif %}
+                                                </td>
+                                                <td>
+                                                    {% if ap['role'] == 'super_admin' %}
+                                                        <span class="badge bg-primary rounded-pill px-2.5 py-1">Super Admin / Administrator</span>
+                                                    {% else %}
+                                                        <span class="badge bg-info text-dark rounded-pill px-2.5 py-1">Contributor</span>
+                                                    {% endif %}
+                                                </td>
+                                                <td class="text-secondary small">
+                                                    {% if ap['role'] == 'super_admin' %}
+                                                        <span class="fw-semibold text-primary">Toàn quyền quản trị hệ thống</span>
+                                                    {% else %}
+                                                        <span>Chỉ xem (Không duyệt/sửa/xóa)</span>
+                                                        {% if ap['note'] and ap['note'] != 'Contributor - Chỉ xem (Không có quyền duyệt/sửa/xóa)' %}
+                                                            <div class="text-muted" style="font-size: 0.72rem;">{{ ap['note'] }}</div>
+                                                        {% endif %}
+                                                    {% endif %}
+                                                </td>
+                                                <td class="text-end text-nowrap">
+                                                    {% if ap['role'] == 'super_admin' %}
+                                                        <span class="badge bg-light text-secondary border">Mặc định</span>
+                                                    {% elif is_super_admin %}
+                                                        <form action="{{ url_for('delete_admin_permission', perm_id=ap['id']) }}" method="POST" class="d-inline m-0" onsubmit="return confirm('Bạn có chắc muốn thu hồi quyền Contributor của {{ ap['email'] }}?');">
+                                                            <input type="hidden" name="return_tab" value="settings">
+                                                            <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2 rounded-pill fw-bold" style="font-size: 0.72rem;">
+                                                                Xóa quyền
+                                                            </button>
+                                                        </form>
+                                                    {% else %}
+                                                        <span class="text-muted small">—</span>
+                                                    {% endif %}
+                                                </td>
+                                            </tr>
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-3 mb-3">
+            <!-- CARD 1: CẤU HÌNH ĐỊA CHỈ IP 8 PHÒNG & B42LAB NETAGENT -->
+            <div class="col-12 col-xl-6">
+                <div class="card border-0 shadow-sm rounded-4 h-100">
+                    <div class="card-header bg-white py-3 px-3 px-md-4 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div>
+                            <h6 class="fw-bold text-dark mb-0"><i class="bi bi-router text-primary me-1"></i>1. Cấu hình 8 Router (GCC6010 &amp; AirPro UTM)</h6>
+                            <small class="text-muted">Thiết lập IP WAN, Port, Dòng thiết bị &amp; 2 Tài khoản Admin Router</small>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-success fw-bold py-1 px-2.5 rounded-pill" style="font-size: 0.75rem;" onclick="triggerPingNow()">
+                            Quét 8 Router ngay
+                        </button>
+                    </div>
+                    <div class="card-body p-3 p-md-4 bg-light">
+                        <form action="{{ url_for('save_network_config') }}" method="POST">
+                            <input type="hidden" name="return_tab" value="settings">
+                            <div class="p-3 rounded-3 bg-white border mb-3">
+                                <div class="fw-bold text-primary small mb-2">Tài khoản Admin 1 — Grandstream GCC6010 (P.5.2 &amp; P.6.3):</div>
+                                <div class="row g-2 mb-3">
+                                    <div class="col-4">
+                                        <label class="form-label text-muted fw-bold mb-1" style="font-size: 0.72rem;">Username</label>
+                                        <input type="text" class="form-control form-control-sm fw-semibold" name="router_admin_user" value="{{ dashboard_stats['router_admin_user'] or 'admin' }}">
+                                    </div>
+                                    <div class="col-5">
+                                        <label class="form-label text-muted fw-bold mb-1 d-flex justify-content-between align-items-center" style="font-size: 0.72rem;">
+                                            <span>Password</span>
+                                            {% if dashboard_stats['router_admin_pass_set'] %}
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.62rem;">Mã hóa</span>
+                                            {% endif %}
+                                        </label>
+                                        <input type="password" class="form-control form-control-sm fw-semibold" name="router_admin_pass" value="" autocomplete="new-password" placeholder="{{ '•••••••• (Giữ nguyên)' if dashboard_stats['router_admin_pass_set'] else 'Nhập mật khẩu...' }}">
+                                    </div>
+                                    <div class="col-3">
+                                        <label class="form-label text-muted fw-bold mb-1" style="font-size: 0.72rem;">Port HTTPS</label>
+                                        <input type="number" class="form-control form-control-sm fw-semibold" name="router_default_port" value="{{ dashboard_stats['router_default_port'] or 443 }}">
+                                    </div>
+                                </div>
+
+                                <div class="fw-bold text-success small mb-2">Tài khoản Admin 2 — AirPro UTM (6 phòng còn lại):</div>
+                                <div class="row g-2 mb-3">
+                                    <div class="col-4">
+                                        <label class="form-label text-muted fw-bold mb-1" style="font-size: 0.72rem;">Username</label>
+                                        <input type="text" class="form-control form-control-sm fw-semibold" name="airpro_admin_user" value="{{ dashboard_stats['airpro_admin_user'] or 'admin' }}">
+                                    </div>
+                                    <div class="col-5">
+                                        <label class="form-label text-muted fw-bold mb-1 d-flex justify-content-between align-items-center" style="font-size: 0.72rem;">
+                                            <span>Password</span>
+                                            {% if dashboard_stats['airpro_admin_pass_set'] %}
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.62rem;">Mã hóa</span>
+                                            {% endif %}
+                                        </label>
+                                        <input type="password" class="form-control form-control-sm fw-semibold" name="airpro_admin_pass" value="" autocomplete="new-password" placeholder="{{ '•••••••• (Giữ nguyên)' if dashboard_stats['airpro_admin_pass_set'] else 'Nhập mật khẩu...' }}">
+                                    </div>
+                                    <div class="col-3">
+                                        <label class="form-label text-muted fw-bold mb-1" style="font-size: 0.72rem;">Port HTTP</label>
+                                        <input type="number" class="form-control form-control-sm fw-semibold" name="airpro_default_port" value="{{ dashboard_stats['airpro_default_port'] or 80 }}">
+                                    </div>
+                                </div>
+
+                                <div class="fw-bold text-dark small mb-2">Địa chỉ IP WAN, Cổng Web &amp; Model của từng Phòng máy:</div>
+                                <div class="row g-2">
+                                    {% for rc in dashboard_stats['room_live_cards'] %}
+                                    <div class="col-12 col-md-6">
+                                        <div class="p-2 rounded border bg-light">
+                                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                                <label class="form-label text-dark fw-bold mb-0" style="font-size: 0.76rem;">Phòng {{ rc['room'] }}</label>
+                                                <select class="form-select form-select-sm py-0 px-2" name="model_{{ rc['room'] }}" style="width: auto; font-size: 0.71rem; height: 24px;">
+                                                    <option value="AIRPRO" {% if rc['router_model'] == 'AIRPRO' %}selected{% endif %}>AirPro</option>
+                                                    <option value="GCC6010" {% if rc['router_model'] == 'GCC6010' %}selected{% endif %}>GCC6010</option>
+                                                    <option value="GWN7062G" {% if rc['router_model'] == 'GWN7062G' %}selected{% endif %}>GWN7062G</option>
+                                                </select>
+                                            </div>
+                                            <div class="input-group input-group-sm">
+                                                <span class="input-group-text bg-white text-muted" style="font-size: 0.71rem;">IP</span>
+                                                <input type="text" class="form-control fw-semibold text-primary" name="ip_{{ rc['room'] }}" value="{{ rc['target_ip'] }}" placeholder="10.29.37.xx">
+                                                <span class="input-group-text bg-white text-muted" style="font-size: 0.71rem;">Port</span>
+                                                <input type="number" class="form-control" name="port_{{ rc['room'] }}" value="{{ rc['https_port'] or (80 if rc['router_model'] == 'AIRPRO' else 443) }}" style="max-width: 72px;">
+                                            </div>
+                                        </div>
+                                    </div>
+                                    {% endfor %}
+                                </div>
+                                <div class="text-muted mt-2" style="font-size: 0.73rem;">
+                                    Khi đổi IP/Port/Model tại đây và bấm Lưu, hệ thống Giám sát Realtime và script <code>b42_network_agent.py</code> sẽ tự động cập nhật theo cấu hình mới.
+                                </div>
+                            </div>
+
+                            <div class="p-3 rounded-3 bg-white border mb-3">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                    <span class="fw-bold text-primary small">Chạy ngầm tự động đẩy trạng thái mạng từ Trường lên Web:</span>
+                                    <a href="{{ url_for('download_netagent_script') }}" class="btn btn-sm btn-success fw-bold py-1 px-3 rounded-pill" style="font-size: 0.75rem;">
+                                        <i class="bi bi-download me-1"></i>Tải file b42_network_agent.py
+                                    </a>
+                                </div>
+                                <div class="text-muted mb-2" style="font-size: 0.76rem;">
+                                    Chạy lệnh sau trên 1 máy tính ở phòng máy/phòng kỹ thuật (tự động đẩy thông số lên Web mỗi 30 giây):
+                                </div>
+                                <div class="p-2 rounded bg-dark text-light font-monospace" style="font-size: 0.73rem; overflow-x: auto;">
+                                    python b42_network_agent.py --server {{ request.host_url.rstrip('/') }} --key {{ dashboard_stats['netagent_key'] }}
+                                </div>
+                            </div>
+
+                            <div class="d-flex justify-content-end">
+                                <button type="submit" class="btn btn-sm btn-primary fw-bold px-4 py-2 rounded-3 shadow-sm">
+                                    Lưu cấu hình 8 Router
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- CARD 2: CẤU HÌNH EMAIL TỰ ĐỘNG (GMAIL SMTP APP PASSWORD) -->
+            <div class="col-12 col-xl-6">
+                <div class="card border-0 shadow-sm rounded-4 h-100">
+                    <div class="card-header bg-white py-3 px-3 px-md-4 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div>
+                            <h6 class="fw-bold text-dark mb-0"><i class="bi bi-envelope-check text-primary me-1"></i>2. Cấu hình Tự động Gửi Email Trả Kết Quả (Auto-Email)</h6>
+                            <small class="text-muted">Gửi thông báo tự động qua Gmail SMTP khi Admin duyệt / tiếp nhận / từ chối</small>
+                        </div>
+                        {% if email_config and email_config['ready'] %}
+                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-1">Đang bật</span>
+                        {% elif email_config and not email_config['enabled'] %}
+                            <span class="badge bg-secondary-subtle text-secondary border rounded-pill px-2.5 py-1">Đang tắt</span>
+                        {% else %}
+                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2.5 py-1">Chưa thiết lập</span>
+                        {% endif %}
+                    </div>
+                    <div class="card-body p-3 p-md-4 bg-light">
+                        <form action="{{ url_for('save_email_config') }}" method="POST">
+                            <input type="hidden" name="return_tab" id="ecReturnTab" value="settings">
+                            <div class="form-check form-switch p-3 bg-white rounded-3 border mb-3 d-flex justify-content-between align-items-center">
+                                <div>
+                                    <label class="form-check-label fw-bold text-dark d-block" for="smtpEnabledSwitch">
+                                        Tự động gửi Email khi Admin thao tác
+                                    </label>
+                                    <small class="text-muted">Gửi tới email đăng nhập của giảng viên khi bấm Đã tiếp nhận / Đã duyệt / Từ chối</small>
+                                </div>
+                                <input class="form-check-input ms-2" type="checkbox" role="switch" id="smtpEnabledSwitch" name="smtp_enabled" value="1"
+                                       style="width: 2.6em; height: 1.35em;"
+                                       {% if not email_config or email_config['enabled'] %}checked{% endif %}>
+                            </div>
+
+                            <div class="form-check form-switch p-3 bg-white rounded-3 border mb-3 d-flex justify-content-between align-items-center">
+                                <div>
+                                    <label class="form-check-label fw-bold text-dark d-block" for="adminNotifyEnabledSwitch">
+                                        Thông báo tức thời cho Admin khi có đơn mới
+                                    </label>
+                                    <small class="text-muted">Gửi 1 email thông báo tới Quản trị viên (<code>{{ email_config['email'] if email_config else 'mlhang@hcmus.edu.vn' }}</code>) ngay khi User gửi đơn Mượn phòng, Báo vắng, hoặc Báo sự cố</small>
+                                </div>
+                                <input class="form-check-input ms-2" type="checkbox" role="switch" id="adminNotifyEnabledSwitch" name="admin_notify_enabled" value="1"
+                                       style="width: 2.6em; height: 1.35em;"
+                                       {% if not email_config or email_config.get('admin_notify_enabled', True) %}checked{% endif %}>
+                            </div>
+
+                            <div class="row g-2 mb-3">
+                                <div class="col-12 col-md-6">
+                                    <label class="form-label small fw-bold text-dark mb-1">1. Tên hiển thị người gửi (From Name):</label>
+                                    <input type="text" class="form-control form-control-sm bg-white fw-semibold" name="smtp_sender_name" id="ecSenderName"
+                                           value="{{ email_config['sender_name'] if email_config else 'Hệ thống Phòng máy B4.2 - Phòng QTTB' }}" required>
+                                </div>
+                                <div class="col-12 col-md-6">
+                                    <label class="form-label small fw-bold text-dark mb-1">2. Địa chỉ Gmail gửi đi (SMTP User):</label>
+                                    <input type="email" class="form-control form-control-sm bg-white fw-semibold text-primary" name="smtp_email" id="ecSmtpEmail"
+                                           value="{{ email_config['email'] if email_config else 'mlhang@hcmus.edu.vn' }}" placeholder="VD: mlhang@hcmus.edu.vn" required>
+                                </div>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold text-dark mb-1">
+                                    3. Mật khẩu ứng dụng Google (App Password 16 ký tự):
+                                    {% if email_config and email_config['has_password'] %}
+                                        <span class="badge bg-success ms-1">Đã lưu mật khẩu</span>
+                                    {% else %}
+                                        <span class="badge bg-warning text-dark ms-1">Chưa thiết lập</span>
+                                    {% endif %}
+                                </label>
+                                <input type="password" class="form-control form-control-sm bg-white font-monospace" name="smtp_password" id="ecSmtpPassword"
+                                       placeholder="{% if email_config and email_config['has_password'] %}•••••••••••• (Để trống nếu giữ nguyên mật khẩu cũ){% else %}Nhập mã 16 ký tự (VD: abcd efgh ijkl mnop){% endif %}">
+                                <div class="text-muted mt-1" style="font-size: 0.74rem; line-height: 1.4;">
+                                    <strong>Cách lấy mã:</strong> Vào <a href="https://myaccount.google.com/apppasswords" target="_blank" class="fw-bold text-primary">Google App Passwords</a> &rarr; Tạo tên ứng dụng <code>QLPhongMay</code> &rarr; Copy 16 ký tự dán vào ô trên.
+                                </div>
+                            </div>
+
+                            <div class="p-2.5 rounded-3 bg-white border d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                                <span class="small text-muted">Kiểm tra gửi thử 1 email tới hộp thư của bạn:</span>
+                                <button type="button" class="btn btn-sm btn-outline-teal fw-bold rounded-pill px-3" style="border-color: #0D9488; color: #0D9488;" id="btnTestSmtp" onclick="sendTestSmtpEmail()">
+                                    Gửi Email Test
+                                </button>
+                            </div>
+                            <div id="ecTestResult" class="mb-3 small fw-semibold d-none"></div>
+
+                            <div class="d-flex justify-content-end">
+                                <button type="submit" class="btn btn-sm btn-primary fw-bold px-4 py-2 rounded-3 shadow-sm">
+                                    Lưu cấu hình Email
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- CARD 3: QUẢN LÝ PASSCODE & TÀI KHOẢN GMAIL GIẢNG VIÊN -->
+        <div class="card border-0 shadow-sm rounded-4 mb-4">
+            <div class="card-header bg-white py-3 px-3 px-md-4 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <h6 class="fw-bold text-dark mb-0"><i class="bi bi-shield-lock text-primary me-1"></i>3. Quản Lý Mã Passcode &amp; Tài Khoản Gmail Giảng Viên</h6>
+                    <small class="text-muted">Cấu hình mã xác thực nội bộ khi giảng viên dùng Gmail cá nhân và quản lý khóa tài khoản vi phạm</small>
+                </div>
+                <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle rounded-pill px-3 py-1.5">
+                    Rate Limit: Tối đa 2 đơn / 1 phút
+                </span>
+            </div>
+            <div class="card-body p-3 p-md-4 bg-light">
+                <div class="row g-3 mb-3">
+                    <!-- PHẦN 3.1: CẤU HÌNH PASSCODE NỘI BỘ -->
+                    <div class="col-12 col-lg-6">
+                        <div class="card border-0 shadow-sm rounded-3 h-100">
+                            <div class="card-body p-3">
+                                <div class="d-flex align-items-center justify-content-between mb-2">
+                                    <span class="fw-bold text-dark small">
+                                        Mã Passcode Giảng viên hiện tại:
+                                    </span>
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle small">
+                                        Đang áp dụng
+                                    </span>
+                                </div>
+                                <form action="{{ url_for('update_teacher_passcode') }}" method="POST" class="row g-2 align-items-center">
+                                    <input type="hidden" name="return_tab" value="settings">
+                                    <div class="col-sm-8">
+                                        <div class="input-group input-group-sm">
+                                            <span class="input-group-text bg-light text-muted"><i class="bi bi-key"></i></span>
+                                            <input type="text" 
+                                                   class="form-control font-monospace fw-bold text-primary" 
+                                                   name="teacher_passcode" 
+                                                   value="{{ teacher_passcode or 'QttB@2026' }}" 
+                                                   required>
+                                        </div>
+                                    </div>
+                                    <div class="col-sm-4 text-end">
+                                        <button type="submit" class="btn btn-sm btn-primary w-100 fw-bold" style="background-color: #0D9488; border-color: #0D9488;">
+                                            Cập nhật Passcode
+                                        </button>
+                                    </div>
+                                </form>
+                                <div class="text-muted mt-2 small" style="font-size: 0.75rem; line-height: 1.4;">
+                                    Thầy/Cô sử dụng tài khoản cá nhân (<code>@gmail.com</code>) khi đăng nhập lần đầu chỉ cần nhập đúng mã này để kích hoạt tư cách Giảng viên.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- PHẦN 3.2: THÊM THỦ CÔNG GIẢNG VIÊN -->
+                    <div class="col-12 col-lg-6">
+                        <div class="card border-0 shadow-sm rounded-3 h-100">
+                            <div class="card-body p-3">
+                                <span class="fw-bold text-dark small d-block mb-2">
+                                    Cấp quyền Giảng viên trước cho tài khoản Gmail:
+                                </span>
+                                <form action="{{ url_for('add_verified_user') }}" method="POST" class="row g-2 align-items-center">
+                                    <input type="hidden" name="return_tab" value="settings">
+                                    <div class="col-sm-5">
+                                        <input type="email" class="form-control form-control-sm" name="email" placeholder="VD: giangvien@gmail.com" required>
+                                    </div>
+                                    <div class="col-sm-4">
+                                        <input type="text" class="form-control form-control-sm" name="full_name" placeholder="Họ và tên giảng viên">
+                                    </div>
+                                    <div class="col-sm-3">
+                                        <button type="submit" class="btn btn-sm btn-outline-primary w-100 fw-bold">
+                                            + Cấp quyền
+                                        </button>
+                                    </div>
+                                </form>
+                                <div class="text-muted mt-2 small" style="font-size: 0.75rem; line-height: 1.4;">
+                                    Tài khoản được thêm trước vào danh sách sẽ được phép sử dụng ngay các tính năng Giảng viên mà không cần hỏi Passcode.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row g-3">
+                    <!-- PHẦN 3.3: DANH SÁCH GIẢNG VIÊN GMAIL ĐÃ XÁC MINH -->
+                    <div class="col-12 col-lg-7">
+                        <div class="card border-0 shadow-sm rounded-3 h-100">
+                            <div class="card-body p-3">
+                                <div class="d-flex align-items-center justify-content-between mb-2">
+                                    <span class="fw-bold text-dark small">
+                                        Danh sách Giảng viên đã kích hoạt ({% if verified_users %}{{ verified_users|length }}{% else %}0{% endif %} tài khoản):
+                                    </span>
+                                </div>
+                                <div class="table-responsive" style="max-height: 240px; overflow-y: auto;">
+                                    <table class="table table-sm table-hover align-middle mb-0" style="font-size: 0.8rem;">
+                                        <thead class="table-light text-muted sticky-top">
+                                            <tr>
+                                                <th style="width: 35px;">#</th>
+                                                <th>Email Gmail</th>
+                                                <th>Họ tên</th>
+                                                <th>Thời gian</th>
+                                                <th>Nguồn</th>
+                                                <th class="text-end" style="width: 150px;">Thao tác</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {% if verified_users %}
+                                                {% for vu in verified_users %}
+                                                <tr>
+                                                    <td class="text-muted">{{ loop.index }}</td>
+                                                    <td><strong class="text-dark">{{ vu['email'] }}</strong></td>
+                                                    <td class="text-secondary">{{ vu['full_name'] or '—' }}</td>
+                                                    <td class="text-muted font-monospace" style="font-size: 0.73rem;">{{ vu['verified_at'] }}</td>
+                                                    <td>
+                                                        {% if vu['verified_by'] == 'passcode' %}
+                                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle">Passcode</span>
+                                                        {% else %}
+                                                            <span class="badge bg-secondary-subtle text-secondary border">Admin</span>
+                                                        {% endif %}
+                                                    </td>
+                                                    <td class="text-end text-nowrap">
+                                                        <form action="{{ url_for('delete_verified_user', user_id=vu['id']) }}" method="POST" onsubmit="return confirm('Bạn có chắc muốn thu hồi quyền Giảng viên của {{ vu['email'] }}?');" class="d-inline">
+                                                            <input type="hidden" name="return_tab" value="settings">
+                                                            <button type="submit" class="btn btn-outline-secondary btn-sm py-0 px-2 rounded-pill" title="Thu hồi quyền xác minh" style="font-size: 0.7rem;">
+                                                                Thu hồi
+                                                            </button>
+                                                        </form>
+                                                        {% if vu['email'] not in ADMIN_EMAILS %}
+                                                        <form action="{{ url_for('block_user_account') }}" method="POST" onsubmit="return confirm('KHÓA VĨNH VIỄN TÀI KHOẢN:\nBạn có chắc chắn muốn chặn vĩnh viễn {{ vu['email'] }} không?');" class="d-inline ms-1">
+                                                            <input type="hidden" name="email" value="{{ vu['email'] }}">
+                                                            <input type="hidden" name="return_tab" value="settings">
+                                                            <button type="submit" class="btn btn-danger btn-sm py-0 px-2 rounded-pill fw-bold" title="Khóa vĩnh viễn tài khoản này" style="font-size: 0.7rem;">
+                                                                Khóa
+                                                            </button>
+                                                        </form>
+                                                        {% endif %}
+                                                    </td>
+                                                </tr>
+                                                {% endfor %}
+                                            {% else %}
+                                                <tr>
+                                                    <td colspan="6" class="text-center text-muted py-3">
+                                                        Chưa có tài khoản Gmail nào nhập mã Passcode.
+                                                    </td>
+                                                </tr>
+                                            {% endif %}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- PHẦN 3.4: DANH SÁCH TÀI KHOẢN BỊ KHÓA VĨNH VIỄN (BLOCK USER) -->
+                    <div class="col-12 col-lg-5">
+                        <div class="card border-0 shadow-sm rounded-3 border-start border-danger border-3 h-100">
+                            <div class="card-body p-3">
+                                <div class="d-flex align-items-center justify-content-between mb-2">
+                                    <span class="fw-bold text-danger small">
+                                        Danh sách Tài khoản bị khóa vĩnh viễn ({% if blocked_users %}{{ blocked_users|length }}{% else %}0{% endif %}):
+                                    </span>
+                                </div>
+                                <form action="{{ url_for('block_user_account') }}" method="POST" class="row g-2 align-items-center mb-2">
+                                    <input type="hidden" name="return_tab" value="settings">
+                                    <div class="col-sm-5">
+                                        <input type="email" class="form-control form-control-sm" name="email" placeholder="Email cần khóa..." required>
+                                    </div>
+                                    <div class="col-sm-4">
+                                        <textarea rows="1" class="form-control form-control-sm auto-grow" name="reason" placeholder="Lý do (VD: Spam)"></textarea>
+                                    </div>
+                                    <div class="col-sm-3">
+                                        <button type="submit" class="btn btn-sm btn-danger w-100 fw-bold">
+                                            Khóa TK
+                                        </button>
+                                    </div>
+                                </form>
+                                <div class="table-responsive" style="max-height: 195px; overflow-y: auto;">
+                                    <table class="table table-sm table-hover align-middle mb-0" style="font-size: 0.78rem;">
+                                        <thead class="table-light text-muted sticky-top">
+                                            <tr>
+                                                <th>Email bị chặn</th>
+                                                <th>Lý do</th>
+                                                <th>Thời gian</th>
+                                                <th class="text-end">Thao tác</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {% if blocked_users %}
+                                                {% for bu in blocked_users %}
+                                                <tr>
+                                                    <td><strong class="text-danger">{{ bu['email'] }}</strong></td>
+                                                    <td class="text-secondary preserve-newlines">{{ bu['reason'] or '—' }}</td>
+                                                    <td class="text-muted font-monospace" style="font-size: 0.71rem;">{{ bu['blocked_at'] }}</td>
+                                                    <td class="text-end text-nowrap">
+                                                        <form action="{{ url_for('unblock_user_account', block_id=bu['id']) }}" method="POST" class="d-inline">
+                                                            <input type="hidden" name="return_tab" value="settings">
+                                                            <button type="submit" class="btn btn-outline-success btn-sm py-0 px-2 rounded-pill fw-bold" style="font-size: 0.7rem;" title="Mở khóa cho tài khoản này">
+                                                                Mở khóa
+                                                            </button>
+                                                        </form>
+                                                    </td>
+                                                </tr>
+                                                {% endfor %}
+                                            {% else %}
+                                                <tr>
+                                                    <td colspan="4" class="text-center text-muted py-3">
+                                                        Chưa có tài khoản nào trong danh sách khóa.
+                                                    </td>
+                                                </tr>
+                                            {% endif %}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+

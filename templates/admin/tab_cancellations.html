@@ -1,0 +1,253 @@
+    <!-- TAB 5: BÁO NGHỈ GẤP -->
+    <div class="tab-pane fade {% if active_tab == 'cancellations' %}show active{% endif %} admin-wrapper-font" id="cancellations" role="tabpanel">
+        {% set can_all_count = cancellations|length %}
+        {% set can_processing_count = cancellations|selectattr("status", "in", ["Pending", "Processing"])|list|length %}
+        {% set can_approved_count = cancellations|selectattr("status", "equalto", "Approved")|list|length %}
+
+        <div class="card shadow-sm border-0 rounded-4 overflow-hidden mb-3">
+            <div class="card-header bg-white py-3 px-3 px-md-4 border-bottom">
+                <!-- Hàng 1: Tiêu đề + Bộ lọc trạng thái + Xóa hàng loạt -->
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <span class="fw-bold text-dark fs-6 me-1"><i class="bi bi-calendar-x text-danger me-1"></i>Thông báo nghỉ gấp</span>
+                        <span class="auto-reload-badge badge rounded-pill px-2.5 py-1 text-muted d-inline-flex align-items-center" 
+                              title="Tự động cập nhật sau 30s. Bấm để tạm dừng hoặc tiếp tục." 
+                              onclick="toggleAutoReload()">
+                            <i class="bi bi-arrow-repeat text-primary me-1 auto-reload-icon"></i>Tự làm mới: <strong class="text-primary auto-reload-sec ms-1">30s</strong>
+                        </span>
+                        <button type="button" class="schedule-filter-pill active-all" data-tab-filter="cancellations" data-status="all" onclick="filterAdminList('cancellations', 'all', this)">
+                            Tất cả ({{ can_all_count }})
+                        </button>
+                        <button type="button" class="schedule-filter-pill text-info-emphasis border-info-subtle" data-tab-filter="cancellations" data-status="Processing" onclick="filterAdminList('cancellations', 'Processing', this)">
+                            Đã tiếp nhận ({{ can_processing_count }})
+                        </button>
+                        <button type="button" class="schedule-filter-pill text-success border-success-subtle" data-tab-filter="cancellations" data-status="Approved" onclick="filterAdminList('cancellations', 'Approved', this)">
+                            Đã duyệt ({{ can_approved_count }})
+                        </button>
+                    </div>
+                    <form id="bulkDeleteForm-cancellations" action="{{ url_for('bulk_delete_cancellations') }}" method="POST" class="m-0 d-inline" onsubmit="return confirmBulkDelete('cancellations', 'thông báo nghỉ');">
+                        <div id="bulkHiddenInputs-cancellations"></div>
+                        <button type="submit" id="btnBulkDelete-cancellations" class="btn btn-sm btn-outline-danger fw-bold px-3 py-1 shadow-sm" style="font-size: 0.78rem;" disabled>
+                            Xóa đã chọn (<span id="selectedCount-cancellations">0</span>)
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Hàng 2: Thanh tìm kiếm + Lọc Phòng + Chọn tất cả -->
+                <div class="row g-2 align-items-center">
+                    <div class="col-12 col-md-6">
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text bg-light border-end-0 text-muted"><i class="bi bi-search"></i></span>
+                            <input type="text" id="searchInput-cancellations" class="form-control bg-light border-start-0" placeholder="Tìm theo tên giáo viên, phòng, ngày nghỉ, ca/tiết, lý do..." oninput="applyAdminTabFilters('cancellations')">
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <select id="roomFilter-cancellations" class="form-select form-select-sm bg-light fw-semibold" onchange="applyAdminTabFilters('cancellations')">
+                            <option value="all">Tất cả phòng</option>
+                            {% for r in rooms %}
+                                <option value="{{ r }}">Phòng {{ r }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-3 d-flex justify-content-end align-items-center">
+                        <div class="form-check mb-0">
+                            <input class="form-check-input" type="checkbox" id="selectAllMobile-cancellations" onchange="toggleSelectAll('cancellations', this.checked)">
+                            <label class="form-check-label small fw-semibold text-secondary user-select-none" for="selectAllMobile-cancellations">
+                                Chọn tất cả đang hiện
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Giao diện Thẻ (Card) trên Mobile (< 768px) -->
+            <div class="card-body p-2 bg-light d-md-none">
+                {% for req in cancellations %}
+                {% set can_status = 'Approved' if req['status'] == 'Approved' else 'Processing' %}
+                <div class="mobile-action-card admin-list-item-cancellations"
+                     data-status="{{ can_status }}"
+                     data-room="{{ req['room']|replace('Phòng ', '')|replace('P.', '')|trim }}"
+                     data-search="{{ (req['teacher_name'] ~ ' ' ~ (req['department'] or '') ~ ' ' ~ req['room'] ~ ' ' ~ req['cancel_date'] ~ ' ' ~ (req['cancel_date'] | vn_weekday) ~ ' ' ~ req['period'] ~ ' ' ~ (req['reason'] or ''))|lower }}"
+                     style="border-left: 4px solid {% if can_status == 'Approved' %}#10b981{% else %}#0dcaf0{% endif %};">
+                    <div class="d-flex justify-content-between align-items-start mb-1">
+                        <div class="d-flex flex-wrap align-items-center gap-1">
+                            <input type="checkbox" class="form-check-input item-check-cancellations m-0" value="{{ req['id'] }}" onchange="syncRowCheckbox('cancellations', this)">
+                            <span class="badge bg-danger">P.{{ req['room'] }}</span>
+                            {% set wd_lbl = req['cancel_date'] | vn_weekday %}
+                            <strong style="font-size: 0.86rem;">{% if wd_lbl %}{{ wd_lbl }}, {% endif %}{{ req['cancel_date'] }} • {{ req['period'] }}</strong>
+                        </div>
+                        {% if can_status == 'Approved' %}
+                            <span class="badge bg-success" style="font-size: 0.7rem;">Đã duyệt</span>
+                        {% else %}
+                            <span class="badge bg-info text-dark" style="font-size: 0.7rem;">Đã tiếp nhận</span>
+                        {% endif %}
+                    </div>
+                    <div class="mobile-action-meta">
+                        <strong>{{ req['teacher_name'] }}</strong>
+                        {% if req['department'] %}<span class="badge bg-secondary-subtle text-secondary border ms-1" style="font-size:0.68rem;">{{ req['department'] }}</span>{% endif %}
+                        <span class="text-muted" style="font-size: 0.72rem;">({{ req['created_at'] | vn_datetime }})</span>
+                        {% if req['email'] %}
+                            <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
+                                <span class="text-primary small fw-semibold">{{ req['email'] }}</span>
+                                {% if blocked_emails and req['email']|lower in blocked_emails %}
+                                    <span class="badge bg-danger text-white rounded-pill" style="font-size: 0.65rem;">Đã khóa TK</span>
+                                {% elif req['email'] not in ADMIN_EMAILS %}
+                                    <form action="{{ url_for('block_user_account') }}" method="POST" class="d-inline m-0" onsubmit="return confirm('KHÓA VĨNH VIỄN TÀI KHOẢN:\nBạn có chắc chắn muốn chặn vĩnh viễn tài khoản {{ req['email'] }} không?');">
+                                        <input type="hidden" name="email" value="{{ req['email'] }}">
+                                        <input type="hidden" name="return_tab" value="cancellations">
+                                        <button type="submit" class="btn btn-danger btn-sm py-0 px-2 rounded-pill fw-bold" style="font-size: 0.65rem; line-height: 1.4;" title="Chặn vĩnh viễn tài khoản này">Khóa TK</button>
+                                    </form>
+                                {% endif %}
+                            </div>
+                        {% endif %}
+                    </div>
+                    {% if req['reason'] or req['admin_note'] %}
+                    <div class="mobile-action-meta bg-light p-2 rounded-3 mb-2 border" style="font-size: 0.78rem;">
+                        {% if req['reason'] %}Lịch học bù / Lý do: <em>{{ req['reason'] }}</em>{% endif %}
+                        {% if req['admin_note'] %}<div class="text-dark fw-semibold mt-1 preserve-newlines">Phản hồi QTTB: {{ req['admin_note'] }}</div>{% endif %}
+                    </div>
+                    {% endif %}
+                    <div class="d-flex justify-content-between align-items-center pt-2 border-top gap-2 mt-2">
+                        <select class="form-select form-select-sm rounded-pill fw-bold shadow-none flex-grow-1"
+                                style="font-size: 0.76rem; cursor: pointer; {% if can_status == 'Approved' %}background-color: #DCFCE7; color: #15803D; border-color: #86EFAC;{% else %}background-color: #CFFAFE; color: #0E7490; border-color: #67E8F9;{% endif %}"
+                                data-current="{{ can_status }}"
+                                data-action="{{ url_for('approve_cancellation', cancellation_id=req['id']) }}"
+                                data-type="cancellation"
+                                data-user="{{ req['teacher_name'] }}"
+                                data-email="{{ req['email'] or '' }}"
+                                data-summary="Phòng {{ req['room'] }} • Ngày {{ req['cancel_date'] }} ({{ req['period'] }}) • {{ req['reason'] or 'Báo nghỉ' }}"
+                                data-note="{{ req['admin_note'] or '' }}"
+                                onchange="handleAdminStatusDropdownChange(this)">
+                            <option value="Processing" {% if can_status == 'Processing' %}selected{% endif %}>Đã tiếp nhận</option>
+                            <option value="Approved" {% if can_status == 'Approved' %}selected{% endif %}>Đã duyệt</option>
+                        </select>
+                        {% if is_super_admin %}
+                            {% if ('cancellation', req['id']) in worklog_data['linked_keys'] %}
+                                <button type="button" class="btn btn-sm btn-success rounded-pill py-1 px-2.5 fw-semibold" style="font-size: 0.72rem;" onclick="switchAdminSubPane('activity', 'worklog', 'daily')" title="Xem trong Nhật ký công việc"><i class="bi bi-check2-circle me-1"></i>Đã vào NKCV</button>
+                            {% else %}
+                                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill py-1 px-2.5 fw-semibold" style="font-size: 0.72rem;" onclick="addRequestToWorklog('cancellation', {{ req['id'] }}, this)" title="Thêm vào Nhật ký công việc (Đang thực hiện)"><i class="bi bi-clipboard-plus me-1"></i>+ NKCV</button>
+                            {% endif %}
+                        {% endif %}
+                        <form action="{{ url_for('delete_cancellation', cancellation_id=req['id']) }}" method="POST" class="m-0" onsubmit="return confirm('Xóa vĩnh viễn thông báo nghỉ này?');">
+                            <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill py-1 px-3" title="Xóa">Xóa</button>
+                        </form>
+                    </div>
+                </div>
+                {% else %}
+                <div class="card border-0 shadow-sm rounded-4 p-4 text-center text-muted">
+                    <i class="bi bi-check-circle fs-1 text-success"></i>
+                    <div class="mt-2">Không có thông báo nghỉ gấp nào.</div>
+                </div>
+                {% endfor %}
+            </div>
+
+            <!-- Giao diện Bảng trên Desktop (>= 768px) -->
+            <div class="card-body p-0 table-responsive d-none d-md-block">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light align-middle">
+                        <tr>
+                            <th class="ps-3 text-center" style="width: 44px;">
+                                <input type="checkbox" class="form-check-input" id="selectAllDesktop-cancellations" onchange="toggleSelectAll('cancellations', this.checked)" title="Chọn tất cả">
+                            </th>
+                            <th class="text-center" style="width: 125px;">Thời gian gửi</th>
+                            <th style="width: 195px;">Giáo viên &amp; Đơn vị</th>
+                            <th class="text-center" style="width: 95px;">Phòng</th>
+                            <th style="width: 175px;">Thời gian vắng</th>
+                            <th>Lịch học bù &amp; Lý do</th>
+                            <th class="text-center" style="width: 160px;">Trạng thái</th>
+                            <th class="text-center pe-3" style="width: 80px;">Thao tác</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for req in cancellations %}
+                        {% set can_status = 'Approved' if req['status'] == 'Approved' else 'Processing' %}
+                        <tr class="admin-list-item-cancellations"
+                            data-status="{{ can_status }}"
+                            data-room="{{ req['room']|replace('Phòng ', '')|replace('P.', '')|trim }}"
+                            data-search="{{ (req['teacher_name'] ~ ' ' ~ (req['department'] or '') ~ ' ' ~ req['room'] ~ ' ' ~ req['cancel_date'] ~ ' ' ~ (req['cancel_date'] | vn_weekday) ~ ' ' ~ req['period'] ~ ' ' ~ (req['reason'] or ''))|lower }}">
+                            <td class="ps-3 text-center">
+                                <input type="checkbox" class="form-check-input item-check-cancellations" value="{{ req['id'] }}" onchange="syncRowCheckbox('cancellations', this)">
+                            </td>
+                            <td class="text-center text-nowrap">
+                                <span class="small text-muted fw-semibold">{{ req['created_at'] | vn_datetime if req['created_at'] else '—' }}</span>
+                            </td>
+                            <td>
+                                <strong>{{ req['teacher_name'] }}</strong>
+                                {% if req['department'] %}<br><span class="badge bg-secondary-subtle text-secondary border mt-0.5" style="font-size: 0.69rem;">{{ req['department'] }}</span>{% endif %}<br>
+                                {% if req['email'] %}
+                                    <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
+                                        <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle" style="font-size: 0.69rem;" title="Email nhận kết quả">{{ req['email'] }}</span>
+                                        {% if blocked_emails and req['email']|lower in blocked_emails %}
+                                            <span class="badge bg-danger text-white rounded-pill" style="font-size: 0.65rem;">Đã khóa TK</span>
+                                        {% elif req['email'] not in ADMIN_EMAILS %}
+                                            <form action="{{ url_for('block_user_account') }}" method="POST" class="d-inline m-0" onsubmit="return confirm('KHÓA VĨNH VIỄN TÀI KHOẢN:\nBạn có chắc chắn muốn chặn vĩnh viễn tài khoản {{ req['email'] }} không?');">
+                                                <input type="hidden" name="email" value="{{ req['email'] }}">
+                                                <input type="hidden" name="return_tab" value="cancellations">
+                                                <button type="submit" class="btn btn-danger btn-sm py-0 px-2 rounded-pill fw-bold" style="font-size: 0.65rem; line-height: 1.35;" title="Khóa tài khoản vĩnh viễn (1-Click Block)">Khóa TK</button>
+                                            </form>
+                                        {% endif %}
+                                    </div>
+                                {% endif %}
+                            </td>
+                            <td class="text-center">
+                                <span class="badge bg-danger px-2.5 py-1.5" style="font-size: 0.8rem;">P.{{ req['room'] }}</span>
+                            </td>
+                            <td>
+                                {% set wd_lbl = req['cancel_date'] | vn_weekday %}
+                                <div class="fw-bold text-danger">{% if wd_lbl %}{{ wd_lbl }}, {% endif %}{{ req['cancel_date'] }}</div>
+                                <span class="badge bg-light text-dark border mt-0.5">{{ req['period'] }}</span>
+                            </td>
+                            <td>
+                                <div class="small text-break preserve-newlines">{{ req['reason'] }}</div>
+                                {% if req['admin_note'] %}
+                                    <div class="alert alert-info py-1 px-2 mt-1 mb-0 small" style="font-size: 0.72rem;">
+                                        <i class="bi bi-chat-dots me-1"></i><strong>QTTB:</strong> {{ req['admin_note'] }}
+                                    </div>
+                                {% endif %}
+                            </td>
+                            <td class="text-center">
+                                <select class="form-select form-select-sm rounded-pill fw-bold shadow-none mx-auto"
+                                        style="font-size: 0.75rem; min-width: 138px; cursor: pointer; {% if can_status == 'Approved' %}background-color: #DCFCE7; color: #15803D; border-color: #86EFAC;{% else %}background-color: #CFFAFE; color: #0E7490; border-color: #67E8F9;{% endif %}"
+                                        data-current="{{ can_status }}"
+                                        data-action="{{ url_for('approve_cancellation', cancellation_id=req['id']) }}"
+                                        data-type="cancellation"
+                                        data-user="{{ req['teacher_name'] }}"
+                                        data-email="{{ req['email'] or '' }}"
+                                        data-summary="Phòng {{ req['room'] }} • Ngày {{ req['cancel_date'] }} ({{ req['period'] }}) • {{ req['reason'] or 'Báo nghỉ' }}"
+                                        data-note="{{ req['admin_note'] or '' }}"
+                                        onchange="handleAdminStatusDropdownChange(this)">
+                                    <option value="Processing" {% if can_status == 'Processing' %}selected{% endif %}>Đã tiếp nhận</option>
+                                    <option value="Approved" {% if can_status == 'Approved' %}selected{% endif %}>Đã duyệt</option>
+                                </select>
+                            </td>
+                            <td class="text-center pe-3 text-nowrap">
+                                {% if is_super_admin %}
+                                    {% if ('cancellation', req['id']) in worklog_data['linked_keys'] %}
+                                        <button type="button" class="btn btn-sm btn-success rounded-2 py-1 px-2 fw-semibold me-1" style="font-size: 0.72rem;" onclick="switchAdminSubPane('activity', 'worklog', 'daily')" title="Xem trong Nhật ký công việc"><i class="bi bi-check2-circle me-1"></i>Đã vào NKCV</button>
+                                    {% else %}
+                                        <button type="button" class="btn btn-sm btn-outline-primary rounded-2 py-1 px-2 fw-semibold me-1" style="font-size: 0.72rem;" onclick="addRequestToWorklog('cancellation', {{ req['id'] }}, this)" title="Thêm vào Nhật ký công việc (Đang thực hiện)"><i class="bi bi-clipboard-plus me-1"></i>+ NKCV</button>
+                                    {% endif %}
+                                {% endif %}
+                                <form action="{{ url_for('delete_cancellation', cancellation_id=req['id']) }}" method="POST" class="d-inline m-0" onsubmit="return confirm('Xóa vĩnh viễn thông báo nghỉ này?');">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger rounded-2 py-1 px-2 fw-semibold" style="font-size: 0.74rem;" title="Xóa thông báo">
+                                        Xóa
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="8" class="text-center text-muted py-5">
+                                <i class="bi bi-calendar-x fs-1 text-secondary opacity-50"></i><br>
+                                Không có thông báo nghỉ gấp nào trong danh sách.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+
+

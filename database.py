@@ -4,6 +4,7 @@ import base64
 import hashlib
 import hmac
 import secrets
+from werkzeug.security import generate_password_hash
 from timezone_utils import get_vn_now_str, get_vn_today_iso
 
 # Khai báo đường dẫn tuyệt đối tới file database (tương thích cả Windows và PythonAnywhere Linux)
@@ -228,6 +229,30 @@ def init_db():
     except Exception:
         pass
 
+    # Migration an toàn: Hỗ trợ Đăng ký Phòng Học/Thi (Yêu cầu Internet) & Cài đặt Phần mềm/Thư viện
+    for _br_col, _br_def in (
+        ("request_type", "TEXT DEFAULT 'room'"),
+        ("internet_requirement", "TEXT DEFAULT ''"),
+        ("semester_year", "TEXT DEFAULT ''"),
+        ("install_source", "TEXT DEFAULT ''"),
+        ("attachment_path", "TEXT DEFAULT ''"),
+    ):
+        try:
+            cursor.execute(f"ALTER TABLE booking_requests ADD COLUMN {_br_col} {_br_def}")
+        except Exception:
+            pass
+
+    # Migration an toàn: Phân biệt Lịch Học ('study') & Lịch Thi ('exam') kèm Yêu cầu Internet & Khung giờ thi
+    for _sc_col, _sc_def in (
+        ("schedule_type", "TEXT DEFAULT 'study'"),
+        ("internet_requirement", "TEXT DEFAULT ''"),
+        ("exam_time_range", "TEXT DEFAULT ''"),
+    ):
+        try:
+            cursor.execute(f"ALTER TABLE schedules ADD COLUMN {_sc_col} {_sc_def}")
+        except Exception:
+            pass
+
     try:
         cursor.execute("ALTER TABLE issue_reports ADD COLUMN admin_note TEXT")
     except Exception:
@@ -393,11 +418,16 @@ def init_db():
         )
     ''')
 
-    # Migration an toàn: Thêm cột completed_date cho work_logs nếu chưa có
-    try:
-        cursor.execute("ALTER TABLE work_logs ADD COLUMN completed_date TEXT DEFAULT NULL")
-    except Exception:
-        pass
+    # Migration an toàn: Thêm cột completed_date, source_type, source_id cho work_logs nếu chưa có
+    for _wl_col, _wl_def in (
+        ("completed_date", "TEXT DEFAULT NULL"),
+        ("source_type", "TEXT DEFAULT ''"),
+        ("source_id", "INTEGER DEFAULT NULL"),
+    ):
+        try:
+            cursor.execute(f"ALTER TABLE work_logs ADD COLUMN {_wl_col} {_wl_def}")
+        except Exception:
+            pass
     cursor.execute("UPDATE work_logs SET status = 'in_progress' WHERE status = 'pending'")
 
     # 9. Bảng Checklist Deploy hệ thống 8 phòng máy theo từng đợt (SOP Acronis & Clonezilla)
@@ -411,6 +441,19 @@ def init_db():
             updated_by TEXT DEFAULT 'Admin',
             updated_at TEXT,
             UNIQUE(campaign_name, room)
+        )
+    ''')
+
+    # 9b. Bảng Chốt sổ (Snapshot) số liệu báo cáo Học kỳ (HK1 / HK2) để tổng kết cả năm không mất dữ liệu
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS semester_snapshots (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            academic_year TEXT NOT NULL,
+            semester_key TEXT NOT NULL,
+            snapshot_json TEXT NOT NULL,
+            saved_by TEXT DEFAULT 'Admin',
+            saved_at TEXT NOT NULL,
+            UNIQUE(academic_year, semester_key)
         )
     ''')
 
@@ -520,6 +563,29 @@ def init_db():
         cursor.execute(
             "INSERT OR IGNORE INTO system_settings (key, value) VALUES (?, ?)",
             (b_key, b_val)
+        )
+
+    # Khởi tạo cấu hình mặc định cho Đăng nhập Admin cục bộ (Local Admin - Super Admin)
+    default_local_admin_settings = {
+        'local_admin_enabled': '1',
+        'local_admin_username': 'admin',
+        'local_admin_display_name': 'Quản trị viên Cục bộ',
+        'local_admin_path': 'admin-login',
+        'local_admin_updated_at': get_vn_now_str(),
+    }
+    for la_key, la_val in default_local_admin_settings.items():
+        cursor.execute(
+            "INSERT OR IGNORE INTO system_settings (key, value) VALUES (?, ?)",
+            (la_key, la_val)
+        )
+    la_hash_row = cursor.execute(
+        "SELECT value FROM system_settings WHERE key = 'local_admin_password_hash'"
+    ).fetchone()
+    if not la_hash_row or not (la_hash_row['value'] or '').strip():
+        default_la_hash = generate_password_hash('B42Lab@2026')
+        cursor.execute(
+            "INSERT OR REPLACE INTO system_settings (key, value) VALUES ('local_admin_password_hash', ?)",
+            (default_la_hash,)
         )
 
     # [#QTTB-03] Khởi tạo cấu hình mặc định cho 8 Router (không lưu mật khẩu thật trong mã nguồn)

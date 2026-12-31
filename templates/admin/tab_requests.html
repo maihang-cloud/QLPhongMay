@@ -1,0 +1,312 @@
+    <!-- TAB 2: XỬ LÝ YÊU CẦU -->
+    <div class="tab-pane fade {% if active_tab == 'requests' %}show active{% endif %} admin-wrapper-font" id="requests" role="tabpanel">
+        {% set req_all_count = booking_requests|length %}
+        {% set req_processing_count = booking_requests|selectattr("status", "in", ["Pending", "Processing"])|list|length %}
+        {% set req_approved_count = booking_requests|selectattr("status", "equalto", "Approved")|list|length %}
+        {% set req_rejected_count = booking_requests|selectattr("status", "equalto", "Rejected")|list|length %}
+
+        <div class="card shadow-sm border-0 rounded-4 overflow-hidden mb-3">
+            <div class="card-header bg-white py-3 px-3 px-md-4 border-bottom">
+                <!-- Hàng 1: Tiêu đề + Bộ lọc trạng thái + Xóa hàng loạt -->
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <span class="fw-bold text-dark fs-6 me-1"><i class="bi bi-inbox text-primary me-1"></i>Yêu cầu gửi lên</span>
+                        <span class="auto-reload-badge badge rounded-pill px-2.5 py-1 text-muted d-inline-flex align-items-center" 
+                              title="Tự động cập nhật sau 30s. Bấm để tạm dừng hoặc tiếp tục." 
+                              onclick="toggleAutoReload()">
+                            <i class="bi bi-arrow-repeat text-primary me-1 auto-reload-icon"></i>Tự làm mới: <strong class="text-primary auto-reload-sec ms-1">30s</strong>
+                        </span>
+                        <button type="button" class="schedule-filter-pill active-all" data-tab-filter="requests" data-status="all" onclick="filterAdminList('requests', 'all', this)">
+                            Tất cả ({{ req_all_count }})
+                        </button>
+                        <button type="button" class="schedule-filter-pill text-info-emphasis border-info-subtle" data-tab-filter="requests" data-status="Processing" onclick="filterAdminList('requests', 'Processing', this)">
+                            Đã tiếp nhận ({{ req_processing_count }})
+                        </button>
+                        <button type="button" class="schedule-filter-pill text-success border-success-subtle" data-tab-filter="requests" data-status="Approved" onclick="filterAdminList('requests', 'Approved', this)">
+                            Đã duyệt ({{ req_approved_count }})
+                        </button>
+                        <button type="button" class="schedule-filter-pill text-danger border-danger-subtle" data-tab-filter="requests" data-status="Rejected" onclick="filterAdminList('requests', 'Rejected', this)">
+                            Từ chối ({{ req_rejected_count }})
+                        </button>
+                    </div>
+                    <form id="bulkDeleteForm-requests" action="{{ url_for('bulk_delete_requests') }}" method="POST" class="m-0 d-inline" onsubmit="return confirmBulkDelete('requests', 'yêu cầu mượn phòng');">
+                        <div id="bulkHiddenInputs-requests"></div>
+                        <button type="submit" id="btnBulkDelete-requests" class="btn btn-sm btn-outline-danger fw-bold px-3 py-1 shadow-sm" style="font-size: 0.78rem;" disabled>
+                            Xóa đã chọn (<span id="selectedCount-requests">0</span>)
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Hàng 2: Thanh tìm kiếm + Lọc Loại + Lọc Phòng + Chọn tất cả -->
+                <div class="row g-2 align-items-center">
+                    <div class="col-12 col-md-4">
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text bg-light border-end-0 text-muted"><i class="bi bi-search"></i></span>
+                            <input type="text" id="searchInput-requests" class="form-control bg-light border-start-0" placeholder="Tìm người gửi, ngày, đơn vị, môn, lớp, phần mềm..." oninput="applyAdminTabFilters('requests')">
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <select id="typeFilter-requests" class="form-select form-select-sm bg-light fw-semibold" onchange="applyAdminTabFilters('requests')">
+                            <option value="all">Tất cả loại đăng ký</option>
+                            <option value="study">Phòng Học (Giảng dạy/Học bù)</option>
+                            <option value="exam">Phòng Thi</option>
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <select id="roomFilter-requests" class="form-select form-select-sm bg-light fw-semibold" onchange="applyAdminTabFilters('requests')">
+                            <option value="all">Tất cả phòng</option>
+                            {% for r in rooms %}
+                                <option value="{{ r }}">Phòng {{ r }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-3 d-flex justify-content-end align-items-center">
+                        <div class="form-check mb-0">
+                            <input class="form-check-input" type="checkbox" id="selectAllMobile-requests" onchange="toggleSelectAll('requests', this.checked)">
+                            <label class="form-check-label small fw-semibold text-secondary user-select-none" for="selectAllMobile-requests">
+                                Chọn tất cả đang hiện
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Giao diện Thẻ (Card) trên Mobile (< 768px) -->
+            <div class="card-body p-2 bg-light d-md-none">
+                {% for req in booking_requests %}
+                {% set req_status = req['status'] if req['status'] in ['Approved', 'Rejected'] else 'Processing' %}
+                {% set is_exam_req = (req['purpose'] and 'thi' in req['purpose']|lower) %}
+                {% set req_kind = 'exam' if is_exam_req else 'study' %}
+                <div class="mobile-action-card admin-list-item-requests"
+                     data-status="{{ req_status }}"
+                     data-room="{{ req['room'] }}"
+                     data-req-kind="{{ req_kind }}"
+                     data-search="{{ (req['requester_name'] ~ ' ' ~ (req['department'] or '') ~ ' ' ~ (req['subject_name'] or '') ~ ' ' ~ (req['class_code'] or '') ~ ' ' ~ (req['purpose'] or '') ~ ' ' ~ (req['room'] or '') ~ ' ' ~ (req['study_period'] or '') ~ ' ' ~ (req['internet_requirement'] or '') ~ ' ' ~ (req['software_required'] or ''))|lower }}"
+                     style="border-left: 4px solid {% if req_status == 'Approved' %}#10b981{% elif req_status == 'Rejected' %}#ef4444{% elif is_exam_req %}#f59e0b{% else %}#0dcaf0{% endif %};">
+                    <div class="d-flex justify-content-between align-items-start mb-1">
+                        <div class="d-flex flex-wrap align-items-center gap-1">
+                            <input type="checkbox" class="form-check-input item-check-requests m-0" value="{{ req['id'] }}" onchange="syncRowCheckbox('requests', this)">
+                            {% if is_exam_req %}
+                                <span class="badge bg-danger">PHÒNG THI</span>
+                            {% endif %}
+                            <span class="badge bg-primary">P.{{ req['room'] }}</span>
+                            <strong style="font-size: 0.85rem;">{% if req['study_period'] %}Ngày {{ req['study_period'] }} • {% endif %}Thứ {{ req['day_of_week'] }} • Tiết {{ req['start_period'] }} - {{ req['end_period'] }}</strong>
+                        </div>
+                        {% if req_status == 'Approved' %}
+                            <span class="badge bg-success" style="font-size: 0.7rem;">Đã duyệt</span>
+                        {% elif req_status == 'Rejected' %}
+                            <span class="badge bg-danger" style="font-size: 0.7rem;">Từ chối</span>
+                        {% else %}
+                            <span class="badge bg-info text-dark" style="font-size: 0.7rem;">Đã tiếp nhận</span>
+                        {% endif %}
+                    </div>
+                    <div class="mobile-action-meta">
+                        <strong>{{ req['requester_name'] }}</strong> <span class="text-muted">({{ req['department'] }})</span>
+                        {% if req['email'] %}
+                            <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
+                                <span class="text-primary small fw-semibold">{{ req['email'] }}</span>
+                                {% if blocked_emails and req['email']|lower in blocked_emails %}
+                                    <span class="badge bg-danger text-white rounded-pill" style="font-size: 0.65rem;">Đã khóa TK</span>
+                                {% elif req['email'] not in ADMIN_EMAILS %}
+                                    <form action="{{ url_for('block_user_account') }}" method="POST" class="d-inline m-0" onsubmit="return confirm('KHÓA VĨNH VIỄN TÀI KHOẢN:\nBạn có chắc chắn muốn chặn vĩnh viễn tài khoản {{ req['email'] }} không?');">
+                                        <input type="hidden" name="email" value="{{ req['email'] }}">
+                                        <input type="hidden" name="return_tab" value="requests">
+                                        <button type="submit" class="btn btn-danger btn-sm py-0 px-2 rounded-pill fw-bold" style="font-size: 0.65rem; line-height: 1.4;" title="Chặn vĩnh viễn tài khoản này">Khóa TK</button>
+                                    </form>
+                                {% endif %}
+                            </div>
+                        {% endif %}
+                    </div>
+                    {% if req['subject_name'] or req['class_code'] or req['subject_code'] %}
+                    <div class="mobile-action-meta">
+                        <strong>{{ req['subject_name'] or 'Môn học' }}</strong>
+                        {% if req['class_code'] %} • <span class="text-primary fw-semibold">Lớp {{ req['class_code'] }}</span>{% endif %}
+                    </div>
+                    {% endif %}
+                    <div class="mobile-action-meta bg-light p-2 rounded-3 mb-2 border" style="font-size: 0.78rem;">
+                        <em>{{ req['purpose'] }}</em>
+                        {% if req['internet_requirement'] %}
+                            <div class="text-danger fw-bold mt-1 p-1.5 rounded bg-warning bg-opacity-25 border border-warning preserve-newlines"><i class="bi bi-wifi-off me-1"></i>Internet (Thi): {{ req['internet_requirement'] }}</div>
+                        {% endif %}
+                        {% if req['software_required'] %}
+                            <div class="text-danger fw-semibold mt-1 preserve-newlines">Phần mềm: {{ req['software_required'] }}</div>
+                        {% endif %}
+                        {% if req['admin_note'] %}
+                            <div class="text-dark fw-semibold mt-1 preserve-newlines">Phản hồi QTTB: {{ req['admin_note'] }}</div>
+                        {% endif %}
+                        {% if req['created_at'] %}
+                            <div class="text-muted mt-1" style="font-size: 0.7rem;">Gửi lúc: {{ req['created_at'] | vn_datetime }}</div>
+                        {% endif %}
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center pt-2 border-top gap-2">
+                        <select class="form-select form-select-sm rounded-pill fw-bold shadow-none flex-grow-1"
+                                style="font-size: 0.76rem; cursor: pointer; {% if req_status == 'Approved' %}background-color: #DCFCE7; color: #15803D; border-color: #86EFAC;{% elif req_status == 'Rejected' %}background-color: #FEE2E2; color: #B91C1C; border-color: #FCA5A5;{% else %}background-color: #CFFAFE; color: #0E7490; border-color: #67E8F9;{% endif %}"
+                                data-current="{{ req_status }}"
+                                data-action="{{ url_for('update_request_status', request_id=req['id']) }}"
+                                data-type="booking"
+                                data-user="{{ req['requester_name'] }}"
+                                data-email="{{ req['email'] or '' }}"
+                                data-summary="Phòng {{ req['room'] }} • Thứ {{ req['day_of_week'] }} (Tiết {{ req['start_period'] }}-{{ req['end_period'] }}) • {{ req['subject_name'] or req['purpose'] }}"
+                                data-note="{{ req['admin_note'] or '' }}"
+                                onchange="handleAdminStatusDropdownChange(this)">
+                            <option value="Processing" {% if req_status == 'Processing' %}selected{% endif %}>Đã tiếp nhận</option>
+                            <option value="Approved" {% if req_status == 'Approved' %}selected{% endif %}>Đã duyệt</option>
+                            <option value="Rejected" {% if req_status == 'Rejected' %}selected{% endif %}>Từ chối</option>
+                        </select>
+                        {% if is_super_admin %}
+                            {% if ('booking', req['id']) in worklog_data['linked_keys'] %}
+                                <button type="button" class="btn btn-sm btn-success rounded-pill py-1 px-2.5 fw-semibold" style="font-size: 0.72rem;" onclick="switchAdminSubPane('activity', 'worklog', 'daily')" title="Xem trong Nhật ký công việc"><i class="bi bi-check2-circle me-1"></i>Đã vào NKCV</button>
+                            {% else %}
+                                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill py-1 px-2.5 fw-semibold" style="font-size: 0.72rem;" onclick="addRequestToWorklog('booking', {{ req['id'] }}, this)" title="Thêm vào Nhật ký công việc (Đang thực hiện)"><i class="bi bi-clipboard-plus me-1"></i>+ NKCV</button>
+                            {% endif %}
+                        {% endif %}
+                        <form action="{{ url_for('delete_request', request_id=req['id']) }}" method="POST" class="m-0" onsubmit="return confirm('Xóa vĩnh viễn yêu cầu mượn phòng này?');">
+                            <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill py-1 px-3" title="Xóa">Xóa</button>
+                        </form>
+                    </div>
+                </div>
+                {% else %}
+                <div class="card border-0 shadow-sm rounded-4 p-4 text-center text-muted">
+                    <i class="bi bi-inbox fs-1 text-secondary opacity-50"></i>
+                    <div class="mt-2">Chưa có yêu cầu mượn phòng nào trong danh sách.</div>
+                </div>
+                {% endfor %}
+            </div>
+
+            <!-- Giao diện Bảng trên Desktop (>= 768px) -->
+            <div class="card-body p-0 table-responsive d-none d-md-block">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light align-middle">
+                        <tr>
+                            <th class="ps-3 text-center" style="width: 44px;">
+                                <input type="checkbox" class="form-check-input" id="selectAllDesktop-requests" onchange="toggleSelectAll('requests', this.checked)" title="Chọn tất cả">
+                            </th>
+                            <th class="text-center" style="width: 125px;">Thời gian gửi</th>
+                            <th style="width: 180px;">Người gửi</th>
+                            <th class="text-center" style="width: 95px;">Loại</th>
+                            <th style="width: 165px;">Môn / Lớp</th>
+                            <th>Thời gian mượn &amp; Mục đích</th>
+                            <th class="text-center" style="width: 160px;">Trạng thái</th>
+                            <th class="text-center pe-3" style="width: 80px;">Thao tác</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for req in booking_requests %}
+                        {% set req_status = req['status'] if req['status'] in ['Approved', 'Rejected'] else 'Processing' %}
+                        {% set is_exam_req = (req['purpose'] and 'thi' in req['purpose']|lower) %}
+                        {% set req_kind = 'exam' if is_exam_req else 'study' %}
+                        <tr class="admin-list-item-requests"
+                            data-status="{{ req_status }}"
+                            data-room="{{ req['room'] }}"
+                            data-req-kind="{{ req_kind }}"
+                            data-search="{{ (req['requester_name'] ~ ' ' ~ (req['department'] or '') ~ ' ' ~ (req['subject_name'] or '') ~ ' ' ~ (req['class_code'] or '') ~ ' ' ~ (req['purpose'] or '') ~ ' ' ~ (req['room'] or '') ~ ' ' ~ (req['study_period'] or '') ~ ' ' ~ (req['internet_requirement'] or '') ~ ' ' ~ (req['software_required'] or ''))|lower }}">
+                            <td class="ps-3 text-center">
+                                <input type="checkbox" class="form-check-input item-check-requests" value="{{ req['id'] }}" onchange="syncRowCheckbox('requests', this)">
+                            </td>
+                            <td class="text-center text-nowrap">
+                                <span class="small text-muted fw-semibold">{{ req['created_at'] | vn_datetime if req['created_at'] else '—' }}</span>
+                            </td>
+                            <td>
+                                <strong>{{ req['requester_name'] }}</strong><br>
+                                <span class="text-muted small">{{ req['department'] }}</span>
+                                {% if req['email'] %}
+                                    <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
+                                        <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle" style="font-size: 0.69rem;" title="Email nhận kết quả">{{ req['email'] }}</span>
+                                        {% if blocked_emails and req['email']|lower in blocked_emails %}
+                                            <span class="badge bg-danger text-white rounded-pill" style="font-size: 0.65rem;">Đã khóa TK</span>
+                                        {% elif req['email'] not in ADMIN_EMAILS %}
+                                            <form action="{{ url_for('block_user_account') }}" method="POST" class="d-inline m-0" onsubmit="return confirm('KHÓA VĨNH VIỄN TÀI KHOẢN:\nBạn có chắc chắn muốn chặn vĩnh viễn tài khoản {{ req['email'] }} không?');">
+                                                <input type="hidden" name="email" value="{{ req['email'] }}">
+                                                <input type="hidden" name="return_tab" value="requests">
+                                                <button type="submit" class="btn btn-danger btn-sm py-0 px-2 rounded-pill fw-bold" style="font-size: 0.65rem; line-height: 1.35;" title="Khóa tài khoản vĩnh viễn (1-Click Block)">Khóa TK</button>
+                                            </form>
+                                        {% endif %}
+                                    </div>
+                                {% endif %}
+                            </td>
+                            <td class="text-center">
+                                <span class="badge bg-primary px-2.5 py-1.5" style="font-size: 0.8rem;">P.{{ req['room'] }}</span>
+                                {% if is_exam_req %}
+                                    <div class="mt-1"><span class="badge bg-danger px-2 py-0.5" style="font-size: 0.68rem;">PHÒNG THI</span></div>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if req['subject_name'] or req['class_code'] or req['subject_code'] %}
+                                    <span class="fw-bold">{{ req['subject_name'] }}</span><br>
+                                    {% if req['subject_code'] %}<span class="text-muted small">Mã môn: {{ req['subject_code'] }}</span><br>{% endif %}
+                                    {% if req['class_code'] %}<span class="text-muted small">Mã lớp: {{ req['class_code'] }}</span>{% endif %}
+                                {% else %}
+                                    <span class="text-muted small">Không có</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <div class="fw-semibold text-dark mb-1">
+                                    <i class="bi bi-calendar-event me-1 text-primary"></i>
+                                    {% if req['study_period'] %}<span class="text-primary">Ngày {{ req['study_period'] }}</span> • {% endif %}Thứ {{ req['day_of_week'] }} • Tiết {{ req['start_period'] }} - {{ req['end_period'] }}
+                                </div>
+                                <div class="small text-secondary">
+                                    <strong>Mục đích:</strong> {{ req['purpose'] }}
+                                </div>
+                                {% if req['internet_requirement'] %}
+                                    <div class="small text-danger fw-bold mt-1 p-1.5 rounded bg-warning bg-opacity-25 border border-warning preserve-newlines">
+                                        <i class="bi bi-wifi-off me-1"></i>Yêu cầu Internet (Thi): {{ req['internet_requirement'] }}
+                                    </div>
+                                {% endif %}
+                                {% if req['software_required'] %}
+                                    <div class="small text-danger mt-0.5 preserve-newlines">
+                                        <strong>Phần mềm:</strong> {{ req['software_required'] }}
+                                    </div>
+                                {% endif %}
+                                {% if req['admin_note'] %}
+                                    <div class="alert alert-info py-1 px-2 mt-1 mb-0 small" style="font-size: 0.72rem;">
+                                        <i class="bi bi-chat-dots me-1"></i><strong>QTTB:</strong> {{ req['admin_note'] }}
+                                    </div>
+                                {% endif %}
+                            </td>
+                            <td class="text-center">
+                                <select class="form-select form-select-sm rounded-pill fw-bold shadow-none mx-auto"
+                                        style="font-size: 0.75rem; min-width: 138px; cursor: pointer; {% if req_status == 'Approved' %}background-color: #DCFCE7; color: #15803D; border-color: #86EFAC;{% elif req_status == 'Rejected' %}background-color: #FEE2E2; color: #B91C1C; border-color: #FCA5A5;{% else %}background-color: #CFFAFE; color: #0E7490; border-color: #67E8F9;{% endif %}"
+                                        data-current="{{ req_status }}"
+                                        data-action="{{ url_for('update_request_status', request_id=req['id']) }}"
+                                        data-type="booking"
+                                        data-user="{{ req['requester_name'] }}"
+                                        data-email="{{ req['email'] or '' }}"
+                                        data-summary="Phòng {{ req['room'] }} • Thứ {{ req['day_of_week'] }} (Tiết {{ req['start_period'] }}-{{ req['end_period'] }}) • {{ req['subject_name'] or req['purpose'] }}"
+                                        data-note="{{ req['admin_note'] or '' }}"
+                                        onchange="handleAdminStatusDropdownChange(this)">
+                                    <option value="Processing" {% if req_status == 'Processing' %}selected{% endif %}>Đã tiếp nhận</option>
+                                    <option value="Approved" {% if req_status == 'Approved' %}selected{% endif %}>Đã duyệt</option>
+                                    <option value="Rejected" {% if req_status == 'Rejected' %}selected{% endif %}>Từ chối</option>
+                                </select>
+                            </td>
+                            <td class="text-center pe-3 text-nowrap">
+                                {% if is_super_admin %}
+                                    {% if ('booking', req['id']) in worklog_data['linked_keys'] %}
+                                        <button type="button" class="btn btn-sm btn-success rounded-2 py-1 px-2 fw-semibold me-1" style="font-size: 0.72rem;" onclick="switchAdminSubPane('activity', 'worklog', 'daily')" title="Xem trong Nhật ký công việc"><i class="bi bi-check2-circle me-1"></i>Đã vào NKCV</button>
+                                    {% else %}
+                                        <button type="button" class="btn btn-sm btn-outline-primary rounded-2 py-1 px-2 fw-semibold me-1" style="font-size: 0.72rem;" onclick="addRequestToWorklog('booking', {{ req['id'] }}, this)" title="Thêm vào Nhật ký công việc (Đang thực hiện)"><i class="bi bi-clipboard-plus me-1"></i>+ NKCV</button>
+                                    {% endif %}
+                                {% endif %}
+                                <form action="{{ url_for('delete_request', request_id=req['id']) }}" method="POST" class="d-inline m-0" onsubmit="return confirm('Xóa vĩnh viễn yêu cầu mượn phòng này?');">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger rounded-2 py-1 px-2 fw-semibold" style="font-size: 0.74rem;" title="Xóa yêu cầu">
+                                        Xóa
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="8" class="text-center text-muted py-5">
+                                <i class="bi bi-inbox fs-1 text-secondary opacity-50"></i><br>
+                                Không có yêu cầu mượn phòng nào trong danh sách.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+
+

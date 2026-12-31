@@ -1,7 +1,58 @@
 {% extends "base.html" %}
-{% block title %}Báo Vắng - Cơ sở 2{% endblock %}
+{% block title %}Báo Vắng / Kết thúc môn học - Cơ sở 2{% endblock %}
 
 {% block content %}
+<style>
+    .tkb-pick-card {
+        border: 1.5px solid #e2e8f0;
+        border-radius: 0.75rem;
+        padding: 0.75rem 0.9rem;
+        background: #ffffff;
+        cursor: pointer;
+        transition: all 0.16s ease;
+        position: relative;
+    }
+    .tkb-pick-card:hover {
+        border-color: #0d6efd;
+        background: #f8fbff;
+        transform: translateY(-1px);
+    }
+    .tkb-pick-card.selected {
+        border-color: #0d9488;
+        background: #f0fdfa;
+        box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.14);
+    }
+    .tkb-pick-check {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        border: 1.5px solid #cbd5e1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.75rem;
+        color: transparent;
+        background: #fff;
+        flex-shrink: 0;
+        transition: all 0.15s ease;
+    }
+    .tkb-pick-card.selected .tkb-pick-check {
+        border-color: #0d9488;
+        background: #0d9488;
+        color: #fff;
+    }
+    [data-bs-theme="dark"] .tkb-pick-card,
+    body.dark-mode .tkb-pick-card {
+        background: rgba(255, 255, 255, 0.04);
+        border-color: rgba(255, 255, 255, 0.12);
+    }
+    [data-bs-theme="dark"] .tkb-pick-card.selected,
+    body.dark-mode .tkb-pick-card.selected {
+        background: rgba(13, 148, 136, 0.18);
+        border-color: #14b8a6;
+    }
+</style>
+
 <div class="container-fluid px-0 px-lg-4 py-1 py-md-2">
     
     <!-- THANH THÔNG TIN ĐẦU TRANG: ĐƠN VỊ & TÀI KHOẢN -->
@@ -11,11 +62,17 @@
                 <i class="bi bi-geo-alt-fill me-1"></i> Cơ sở 2 &bull; Tòa B-42
             </span>
         </div>
-        <div class="text-muted small text-truncate">
-            Người thực hiện: <strong class="text-dark">{{ current_user_name }}</strong>
-            {% if current_user_email %}
-                <span class="d-none d-sm-inline">({{ current_user_email }})</span>
-            {% endif %}
+        <div class="d-flex align-items-center gap-2">
+            <div class="text-muted small text-truncate">
+                Người thực hiện: <strong class="text-dark">{{ current_user_name }}</strong>
+                {% if current_user_email %}
+                    <span class="d-none d-sm-inline">({{ current_user_email }})</span>
+                {% endif %}
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill fw-semibold px-3 py-1 flex-shrink-0"
+                    data-bs-toggle="modal" data-bs-target="#helpGuideModal" title="Xem hướng dẫn sử dụng">
+                <i class="bi bi-question-circle-fill me-1"></i>Help
+            </button>
         </div>
     </div>
 
@@ -23,7 +80,7 @@
     <div class="row g-3 g-lg-4">
         
         <!-- ======================================================== -->
-        <!-- CỘT TRÁI (FORM BÁO VẮNG - CHIẾM 7/12 HOẶC 8/12)            -->
+        <!-- CỘT TRÁI (FORM BÁO VẮNG / KẾT THÚC MÔN HỌC)              -->
         <!-- ======================================================== -->
         <div class="col-lg-7 col-xl-8">
             <div class="card shadow-sm border-0 rounded-4 bg-white overflow-hidden mb-2 mb-lg-4">
@@ -31,42 +88,26 @@
                 <!-- HERO CARD HEADER ĐỒNG BỘ CONCEPT 2 -->
                 <div class="card-header bg-primary text-white text-center py-3 py-md-4 border-0">
                     <i class="bi bi-calendar-x display-5 mb-1 mb-md-2 d-block"></i>
-                    <h3 class="fw-bold mb-1">Báo Vắng</h3>
-                    <p class="mb-0 opacity-90 small">Tiếp nhận thông tin báo vắng để kịp thời khóa cửa và bảo quản thiết bị phòng máy</p>
+                    <h3 class="fw-bold mb-1">Báo Vắng / Kết thúc môn học</h3>
+                    <p class="mb-0 opacity-90 small">Tiếp nhận thông tin báo vắng hoặc kết thúc môn học để kịp thời khóa cửa và bảo quản thiết bị phòng máy</p>
                 </div>
 
                 <div class="card-body p-3 p-md-5">
-                    <form action="{{ url_for('submit_cancellation') }}" method="POST">
+                    <form id="cancellationForm" action="{{ url_for('submit_cancellation') }}" method="POST">
                         
-                        <!-- 1. NGÀY VẮNG / NGHỈ HỌC & THỨ TỰ ĐỘNG -->
+                        <!-- 1. NGÀY VẮNG / KẾT THÚC MÔN & THỨ TỰ ĐỘNG -->
                         <div class="row g-2 g-md-3">
                             <div class="col-7 col-md-8 mb-3">
-                                <label class="form-label text-muted small fw-bold">Ngày vắng / nghỉ học *</label>
+                                <label class="form-label text-muted small fw-bold">Ngày vắng / Kết thúc môn *</label>
                                 <input type="date" class="form-control bg-light border-0 py-2" name="cancel_date" id="cancel_date" required>
                             </div>
                             <div class="col-5 col-md-4 mb-3">
-                                <label class="form-label text-muted small fw-bold">Thứ (Tự động)</label>
+                                <label class="form-label text-muted small fw-bold">Thứ</label>
                                 <input type="text" class="form-control bg-light border-0 py-2 fw-bold text-primary" id="cancel_day_display" readonly placeholder="Tự động...">
                             </div>
                         </div>
 
-                        <!-- 2. PHÒNG HỌC & CA / TIẾT NGHỈ (NẰM GỌN 1 HÀNG TRÊN MOBILE) -->
-                        <div class="row g-2 g-md-3">
-                            <div class="col-6 mb-3">
-                                <label class="form-label text-muted small fw-bold">Phòng học *</label>
-                                <select class="form-select bg-light border-0 py-2" name="room" required>
-                                    {% for r in ['5.1', '5.2', '5.3', '6.1', '6.2', '6.3', '6.5', '6.6'] %}
-                                        <option value="{{ r }}">Phòng {{ r }}</option>
-                                    {% endfor %}
-                                </select>
-                            </div>
-                            <div class="col-6 mb-3">
-                                <label class="form-label text-muted small fw-bold">Ca / Tiết vắng *</label>
-                                <input type="text" class="form-control bg-light border-0 py-2" name="period" required placeholder="VD: Tiết 1 - 5">
-                            </div>
-                        </div>
-
-                        <!-- 3. TÊN GIẢNG VIÊN & KHOA / ĐƠN VỊ -->
+                        <!-- 2. TÊN GIẢNG VIÊN & KHOA / ĐƠN VỊ -->
                         <div class="row g-2 g-md-3">
                             <div class="col-12 col-md-6 mb-3">
                                 <label class="form-label text-muted small fw-bold">Tên Giảng viên *</label>
@@ -74,7 +115,7 @@
                             </div>
                             <div class="col-12 col-md-6 mb-3">
                                 <label class="form-label text-muted small fw-bold">Khoa / Đơn vị *</label>
-                                <select class="form-select bg-light border-0 py-2" name="department" required>
+                                <select class="form-select bg-light border-0 py-2" name="department" id="cancel_department" required>
                                     <option value="" disabled selected>Chọn đơn vị...</option>
                                     {% for dept in standard_departments %}
                                         <option value="{{ dept }}">{{ dept }}</option>
@@ -83,18 +124,61 @@
                             </div>
                         </div>
 
-                        <!-- 4. LÝ DO VẮNG & KẾ HOẠCH HỌC BÙ -->
+                        <!-- 3. PHÒNG HỌC & CA / TIẾT VẮNG -->
+                        <div class="row g-2 g-md-3">
+                            <div class="col-12 col-sm-5 mb-3">
+                                <label class="form-label text-muted small fw-bold">Phòng học *</label>
+                                <select class="form-select bg-light border-0 py-2" name="room" id="cancel_room" required>
+                                    {% for r in ['5.1', '5.2', '5.3', '6.1', '6.2', '6.3', '6.5', '6.6'] %}
+                                        <option value="{{ r }}">Phòng {{ r }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-12 col-sm-7 mb-3">
+                                <label class="form-label text-muted small fw-bold">Ca / Tiết &amp; Môn học vắng *</label>
+                                <input type="text" class="form-control bg-light border-0 py-2" name="period" id="cancel_period" required placeholder="Chọn môn từ TKB bên dưới hoặc nhập VD: Tiết 1 - 5">
+                            </div>
+                        </div>
+
+                        <!-- 3B. LƯỚI THỜI KHÓA BIỂU ĐÚNG PHÒNG & THỨ ĐỂ CHỌN NHANH -->
+                        <div class="mb-3 p-3 rounded-3 bg-light border" id="roomSchedulePickerBox">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                <div class="small fw-bold text-dark">
+                                    <i class="bi bi-grid-3x2-gap-fill text-primary me-1"></i>
+                                    Thời khóa biểu <span id="tkbBoxRoomLabel" class="text-primary">Phòng 5.1</span> &bull; <span id="tkbBoxDayLabel" class="text-primary">...</span>
+                                </div>
+                                <span class="badge bg-white text-muted border small fw-normal" id="tkbBoxHint">Bấm vào môn học để chọn Ca/Tiết</span>
+                            </div>
+                            <div id="roomScheduleList" class="row g-2">
+                                <div class="col-12 text-muted small py-2">
+                                    <span class="spinner-border spinner-border-sm me-1"></span>Đang tải thời khóa biểu...
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 4. LÝ DO VẮNG / KẾT THÚC MÔN & KẾ HOẠCH HỌC BÙ -->
                         <div class="mb-4">
-                            <label class="form-label text-muted small fw-bold">Lý do vắng *</label>
-                            <textarea class="form-control bg-light border-0 auto-grow" name="reason" rows="3" placeholder="Ghi rõ lý do vắng và quay lại trang Đăng ký học bù vào cuối học phần(nếu có) để phòng máy hỗ trợ sắp xếp..."></textarea>
+                            <label class="form-label text-muted small fw-bold">Lý do vắng / Ghi chú kết thúc môn *</label>
+                            <textarea class="form-control bg-light border-0 auto-grow" name="reason" id="cancel_reason" rows="3" required placeholder="Ghi rõ lý do vắng (hoặc ghi chú kết thúc môn học sớm) và kế hoạch học bù (nếu có) để phòng máy hỗ trợ sắp xếp..."></textarea>
                         </div>
 
                         <!-- NÚT THAO TÁC -->
-                        <div class="d-grid gap-2 d-sm-flex justify-content-sm-end align-items-sm-center pt-3 border-top">
-                            <button type="submit" class="btn btn-primary fw-bold px-4 py-2 rounded-pill shadow-sm order-1 order-sm-2">
-                                <i class="bi bi-send-fill me-1"></i> Gửi Thông Báo Ngay
-                            </button>
-                            <a href="{{ url_for('home_page') }}" class="btn btn-light px-4 py-2 rounded-pill order-2 order-sm-1">Hủy bỏ</a>
+                        <div class="d-grid gap-2 d-sm-flex justify-content-sm-between align-items-sm-center pt-3 border-top">
+                            <div class="d-flex flex-wrap gap-2 align-items-center order-1">
+                                <button type="button" id="btnAddToCancelQueue" class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-2">
+                                    <i class="bi bi-plus-circle me-1"></i>Thêm vào danh sách nhiều môn
+                                </button>
+                                <button type="button" id="btnOpenCancelQueueModal" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-2 fw-semibold d-none"
+                                        data-bs-toggle="modal" data-bs-target="#cancelCartModal">
+                                    <i class="bi bi-list-check me-1"></i>Xem danh sách chờ (<span id="cancelQueueOpenBtnCount">0</span>)
+                                </button>
+                            </div>
+                            <div class="d-grid gap-2 d-sm-flex align-items-sm-center order-2">
+                                <a href="{{ url_for('home_page') }}" class="btn btn-light px-4 py-2 rounded-pill order-2 order-sm-1">Hủy bỏ</a>
+                                <button type="submit" id="btnSubmitSingleCancel" class="btn btn-primary fw-bold px-4 py-2 rounded-pill shadow-sm order-1 order-sm-2">
+                                    <i class="bi bi-send-fill me-1"></i> Gửi Thông Báo Ngay
+                                </button>
+                            </div>
                         </div>
 
                     </form>
@@ -110,9 +194,9 @@
             <!-- WIDGET 1: MỤC ĐÍCH & QUY TRÌNH XỬ LÝ -->
             <div class="card shadow-sm border-0 rounded-4 bg-white p-4 mb-3">
                 <h6 class="fw-bold text-primary mb-3 d-flex align-items-center">
-                    <i class="bi bi-shield-exclamation me-2 fs-5"></i>Mục Đích Báo Vắng
+                    <i class="bi bi-shield-exclamation me-2 fs-5"></i>Mục Đích Báo Vắng / Kết Thúc Môn
                 </h6>
-                <p class="text-muted small mb-2">Theo dõi cập nhật từ Admin tại Tab <Strong> Lịch sử của tôi </Strong></p>
+                <p class="text-muted small mb-2">Theo dõi cập nhật từ Admin tại Tab <strong>Lịch sử của tôi</strong></p>
                 <ul class="list-unstyled small mb-0 d-flex flex-column gap-3 text-secondary">
                     <li class="d-flex align-items-start">
                         <i class="bi bi-lock-fill text-primary me-2 mt-1 flex-shrink-0"></i>
@@ -124,7 +208,7 @@
                     </li>
                     <li class="d-flex align-items-start">
                         <i class="bi bi-info-circle-fill text-primary me-2 mt-1 flex-shrink-0"></i>
-                        <span><strong>Ghi chú lại các môn học bù</strong> Sau khi tiếp nhận thông tin vắng từ Thầy/Cô, Quản lí phòng sẽ ghi chú lại để làm cơ sở khi Thầy/Cô đăng ký dạy bổ sung</span>
+                        <span><strong>Ghi chú lại các môn học bù / kết thúc sớm:</strong> Sau khi tiếp nhận thông tin từ Thầy/Cô, Quản lý phòng sẽ ghi chú để làm cơ sở sắp xếp lịch dạy bổ sung hoặc giải phóng phòng trống.</span>
                     </li>
                 </ul>
             </div>
@@ -134,25 +218,288 @@
     </div>
 </div>
 
+<!-- MODAL: DANH SÁCH BÁO VẮNG / KẾT THÚC NHIỀU MÔN (ĐỒNG BỘ TAB ĐĂNG KÝ) -->
+<div class="modal fade" id="cancelCartModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content border-0 shadow rounded-4">
+            <div class="modal-header bg-light border-0 py-3 rounded-top-4">
+                <h5 class="modal-title fw-bold text-dark mb-0">
+                    <i class="bi bi-list-check me-2 text-primary"></i>Danh Sách Báo Vắng / Kết Thúc Nhiều Môn Của Bạn
+                    <span class="badge bg-primary rounded-pill ms-1" id="cancelQueueCountBadge">0</span>
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="table-responsive">
+                    <table class="table table-bordered table-hover align-middle mb-0" id="cancelQueueTable">
+                        <thead class="table-light">
+                            <tr>
+                                <th class="text-center" style="width: 5%;">#</th>
+                                <th style="width: 26%;">Ca / Tiết &amp; Môn học</th>
+                                <th class="text-center" style="width: 10%;">Phòng</th>
+                                <th style="width: 14%;">Ngày / Thứ</th>
+                                <th style="width: 18%;">Giảng viên &amp; Khoa</th>
+                                <th style="width: 21%;">Lý do / Ghi chú</th>
+                                <th class="text-center" style="width: 6%;">Xóa</th>
+                            </tr>
+                        </thead>
+                        <tbody id="cancelQueueTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer bg-light border-0 py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <button type="button" class="btn btn-outline-danger btn-sm rounded-pill px-3" id="btnClearCancelQueue">
+                    <i class="bi bi-trash3 me-1"></i>Xóa tất cả
+                </button>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" data-bs-dismiss="modal">Thêm môn báo vắng khác</button>
+                    <button type="button" id="btnSubmitCancelQueue" class="btn btn-primary fw-bold px-4 rounded-pill shadow-sm">
+                        Gửi Tất Cả Thông Báo (<span id="cancelQueueBtnCount">0</span>)
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL HƯỚNG DẪN SỬ DỤNG (TỰ ĐỘNG MỞ LẦN ĐẦU & THU GỌN VÀO NÚT HELP GÓC PHẢI) -->
+<div class="modal fade" id="helpGuideModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 shadow rounded-4 overflow-hidden">
+            <div class="modal-header bg-primary text-white border-0 py-3">
+                <h5 class="modal-title fw-bold mb-0">
+                    <i class="bi bi-question-circle-fill me-2"></i>Hướng dẫn Báo Vắng / Kết thúc môn học
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="d-flex flex-column gap-3 small">
+                    <div class="d-flex align-items-start gap-3">
+                        <span class="badge bg-primary rounded-pill px-2.5 py-1.5 flex-shrink-0">Bước 1</span>
+                        <div>
+                            <div class="fw-bold text-dark mb-0.5">Chọn Ngày vắng / Kết thúc môn</div>
+                            <div class="text-secondary">Chọn ngày dự kiến nghỉ học hoặc kết thúc môn sớm <em>(hệ thống tự động hiển thị Thứ tương ứng)</em>.</div>
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-start gap-3">
+                        <span class="badge bg-primary rounded-pill px-2.5 py-1.5 flex-shrink-0">Bước 2</span>
+                        <div>
+                            <div class="fw-bold text-dark mb-0.5">Xác nhận Giảng viên &amp; Đơn vị</div>
+                            <div class="text-secondary">Kiểm tra <strong>Tên Giảng viên</strong> và chọn <strong>Khoa / Đơn vị</strong>.</div>
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-start gap-3">
+                        <span class="badge bg-primary rounded-pill px-2.5 py-1.5 flex-shrink-0">Bước 3</span>
+                        <div>
+                            <div class="fw-bold text-dark mb-0.5">Chọn Phòng &amp; Môn học từ Thời khóa biểu</div>
+                            <div class="text-secondary">Chọn <strong>Phòng học</strong> → hệ thống tự động hiển thị lưới <strong>Thời khóa biểu đúng vào phòng và thứ đó</strong>. Bấm vào thẻ môn học để tự động điền <strong>Ca / Tiết &amp; Môn học</strong> <em>(hoặc tự nhập tay nếu lớp chưa có trên TKB)</em>.</div>
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-start gap-3">
+                        <span class="badge bg-primary rounded-pill px-2.5 py-1.5 flex-shrink-0">Bước 4</span>
+                        <div>
+                            <div class="fw-bold text-dark mb-0.5">Ghi lý do &amp; Gửi 1 hoặc nhiều môn</div>
+                            <div class="text-secondary">Nhập <strong>Lý do vắng / Ghi chú kết thúc môn</strong> → bấm <strong>Gửi Thông Báo Ngay</strong>, hoặc bấm <strong>Thêm vào danh sách nhiều môn</strong> để gom nhiều ca/môn vào bảng kiểm tra trước khi gửi cùng lúc.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer bg-light border-0 py-2.5 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div class="form-check mb-0 small text-muted">
+                    <input class="form-check-input" type="checkbox" id="helpGuideDontShowAgain" checked>
+                    <label class="form-check-label" for="helpGuideDontShowAgain">Không tự động hiện lại lần sau (có thể mở lại ở nút <strong>Help</strong> góc phải)</label>
+                </div>
+                <button type="button" class="btn btn-primary btn-sm fw-bold rounded-pill px-4" data-bs-dismiss="modal">
+                    Đã hiểu, bắt đầu nhập
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+    const cancelForm = document.getElementById('cancellationForm');
     const cancelDateInput = document.getElementById('cancel_date');
     const cancelDayDisplay = document.getElementById('cancel_day_display');
+    const cancelRoomSelect = document.getElementById('cancel_room');
+    const cancelPeriodInput = document.getElementById('cancel_period');
+    const cancelDeptSelect = document.getElementById('cancel_department');
+    const cancelReasonInput = document.getElementById('cancel_reason');
+    const tkbBoxRoomLabel = document.getElementById('tkbBoxRoomLabel');
+    const tkbBoxDayLabel = document.getElementById('tkbBoxDayLabel');
+    const roomScheduleList = document.getElementById('roomScheduleList');
+
+    const cancelCartModalEl = document.getElementById('cancelCartModal');
+    const cancelQueueTableBody = document.getElementById('cancelQueueTableBody');
+    const cancelQueueCountBadge = document.getElementById('cancelQueueCountBadge');
+    const cancelQueueBtnCount = document.getElementById('cancelQueueBtnCount');
+    const cancelQueueOpenBtnCount = document.getElementById('cancelQueueOpenBtnCount');
+    const btnOpenCancelQueueModal = document.getElementById('btnOpenCancelQueueModal');
+    const btnAddToCancelQueue = document.getElementById('btnAddToCancelQueue');
+    const btnClearCancelQueue = document.getElementById('btnClearCancelQueue');
+    const btnSubmitCancelQueue = document.getElementById('btnSubmitCancelQueue');
+
+    let currentSchedules = [];
+    let selectedIds = new Set();
+    let cancelQueue = [];
+    let fetchSeq = 0;
+
+    function escapeHtml(str) {
+        return String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
 
     function updateCancelWeekday() {
-        if (!cancelDateInput || !cancelDayDisplay) return;
+        if (!cancelDateInput || !cancelDayDisplay) return '';
         const val = (cancelDateInput.value || '').trim();
         if (!val) {
             cancelDayDisplay.value = '';
-            return;
+            return '';
         }
         const d = new Date(val + 'T00:00:00');
         if (isNaN(d.getTime())) {
             cancelDayDisplay.value = '';
-            return;
+            return '';
         }
         const wd = d.getDay();
-        cancelDayDisplay.value = (wd === 0) ? 'Chủ Nhật' : ('Thứ ' + (wd + 1));
+        const label = (wd === 0) ? 'Chủ Nhật' : ('Thứ ' + (wd + 1));
+        cancelDayDisplay.value = label;
+        return label;
+    }
+
+    function syncSelectedToInputs() {
+        const picked = currentSchedules.filter(item => selectedIds.has(item.id));
+        if (picked.length > 0) {
+            const parts = picked.map(item => {
+                const slotText = item.ca_label ? `${item.ca_label} (${item.period_label})` : item.period_label;
+                const clsText = item.class_code ? ` [${item.class_code}]` : '';
+                return `${slotText} - ${item.subject_name}${clsText}`;
+            });
+            cancelPeriodInput.value = parts.join('; ');
+
+            // Tự động chọn Khoa nếu người dùng chưa chọn
+            if (cancelDeptSelect && !cancelDeptSelect.value && picked[0].department) {
+                const targetDept = picked[0].department.trim().toLowerCase();
+                for (const opt of cancelDeptSelect.options) {
+                    if (opt.value && opt.value.trim().toLowerCase() === targetDept) {
+                        cancelDeptSelect.value = opt.value;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    function renderScheduleCards() {
+        if (!roomScheduleList) return;
+        if (!currentSchedules.length) {
+            roomScheduleList.innerHTML = `
+                <div class="col-12">
+                    <div class="small text-muted bg-white rounded-3 border border-dashed p-3 text-center">
+                        <i class="bi bi-calendar2-minus me-1"></i>
+                        Không có lịch TKB chính khóa tại <strong>Phòng ${escapeHtml(cancelRoomSelect.value)}</strong> vào <strong>${escapeHtml(cancelDayDisplay.value || 'ngày này')}</strong>.
+                        Thầy/Cô vẫn có thể nhập trực tiếp Ca / Tiết ở ô phía trên.
+                    </div>
+                </div>
+            `;
+            return;
+        }
+
+        roomScheduleList.innerHTML = currentSchedules.map(item => {
+            const isSel = selectedIds.has(item.id);
+            const examBadge = item.schedule_type === 'exam'
+                ? '<span class="badge bg-warning text-dark ms-1" style="font-size: 0.68rem;">Lịch thi</span>'
+                : '';
+            const cancelledBadge = item.already_cancelled
+                ? '<span class="badge bg-secondary ms-1" style="font-size: 0.68rem;">Đã báo vắng</span>'
+                : '';
+            const caBadge = item.ca_label
+                ? `<span class="badge bg-primary-subtle text-primary border border-primary-subtle me-1">${escapeHtml(item.ca_label)}</span>`
+                : '';
+            return `
+                <div class="col-12 col-md-6">
+                    <div class="tkb-pick-card h-100 ${isSel ? 'selected' : ''}" data-schedule-id="${item.id}" role="button" tabindex="0">
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                            <div class="d-flex flex-wrap align-items-center gap-1">
+                                ${caBadge}
+                                <span class="badge bg-light text-dark border">${escapeHtml(item.period_label)}</span>
+                                ${examBadge}${cancelledBadge}
+                            </div>
+                            <span class="tkb-pick-check"><i class="bi bi-check-lg"></i></span>
+                        </div>
+                        <div class="fw-bold text-dark small mb-1" style="line-height: 1.35;">
+                            ${escapeHtml(item.subject_name)}
+                        </div>
+                        <div class="text-muted" style="font-size: 0.76rem;">
+                            ${item.class_code ? `<span class="me-2"><i class="bi bi-people me-1"></i>${escapeHtml(item.class_code)}</span>` : ''}
+                            ${item.department ? `<span><i class="bi bi-building me-1"></i>${escapeHtml(item.department)}</span>` : ''}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        roomScheduleList.querySelectorAll('.tkb-pick-card').forEach(card => {
+            const togglePick = () => {
+                const sid = Number(card.getAttribute('data-schedule-id'));
+                if (selectedIds.has(sid)) {
+                    selectedIds.delete(sid);
+                } else {
+                    selectedIds.add(sid);
+                }
+                renderScheduleCards();
+                if (selectedIds.size > 0) {
+                    syncSelectedToInputs();
+                } else {
+                    cancelPeriodInput.value = '';
+                }
+            };
+            card.addEventListener('click', togglePick);
+            card.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    togglePick();
+                }
+            });
+        });
+    }
+
+    async function loadRoomSchedules() {
+        const room = (cancelRoomSelect && cancelRoomSelect.value) ? cancelRoomSelect.value.trim() : '';
+        const dateVal = (cancelDateInput && cancelDateInput.value) ? cancelDateInput.value.trim() : '';
+        const dayLabel = updateCancelWeekday();
+
+        if (tkbBoxRoomLabel) tkbBoxRoomLabel.textContent = room ? `Phòng ${room}` : '...';
+        if (tkbBoxDayLabel) tkbBoxDayLabel.textContent = dayLabel ? `${dayLabel} (${dateVal.split('-').reverse().join('/')})` : '...';
+
+        selectedIds.clear();
+        const mySeq = ++fetchSeq;
+        if (roomScheduleList) {
+            roomScheduleList.innerHTML = '<div class="col-12 text-muted small py-2"><span class="spinner-border spinner-border-sm me-1"></span>Đang tải thời khóa biểu...</div>';
+        }
+
+        try {
+            const url = `/api/room-schedules-by-date?room=${encodeURIComponent(room)}&date=${encodeURIComponent(dateVal)}`;
+            const resp = await fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+            if (mySeq !== fetchSeq) return;
+            if (!resp.ok) throw new Error('HTTP ' + resp.status);
+            const data = await resp.json();
+            currentSchedules = Array.isArray(data.schedules) ? data.schedules : [];
+            if (tkbBoxDayLabel && data.weekday_label && data.date) {
+                tkbBoxDayLabel.textContent = `${data.weekday_label} (${data.date})`;
+            }
+            renderScheduleCards();
+        } catch (err) {
+            if (mySeq !== fetchSeq) return;
+            currentSchedules = [];
+            if (roomScheduleList) {
+                roomScheduleList.innerHTML = '<div class="col-12 small text-danger py-2"><i class="bi bi-exclamation-triangle me-1"></i>Không thể tải TKB phòng này. Thầy/Cô có thể nhập trực tiếp Ca / Tiết ở ô phía trên.</div>';
+            }
+        }
     }
 
     if (cancelDateInput) {
@@ -163,9 +510,198 @@ document.addEventListener('DOMContentLoaded', function() {
             const dd = String(today.getDate()).padStart(2, '0');
             cancelDateInput.value = `${yyyy}-${mm}-${dd}`;
         }
-        updateCancelWeekday();
-        cancelDateInput.addEventListener('change', updateCancelWeekday);
-        cancelDateInput.addEventListener('input', updateCancelWeekday);
+        cancelDateInput.addEventListener('change', loadRoomSchedules);
+    }
+    if (cancelRoomSelect) {
+        cancelRoomSelect.addEventListener('change', loadRoomSchedules);
+    }
+
+    function formatIsoToVn(isoDate) {
+        if (!isoDate || !isoDate.includes('-')) return isoDate || '';
+        const [y, m, d] = isoDate.split('-');
+        return `${d}/${m}/${y}`;
+    }
+
+    function renderCancelQueue() {
+        if (!cancelQueueTableBody) return;
+        const count = cancelQueue.length;
+        if (cancelQueueCountBadge) cancelQueueCountBadge.textContent = String(count);
+        if (cancelQueueBtnCount) cancelQueueBtnCount.textContent = String(count);
+        if (cancelQueueOpenBtnCount) cancelQueueOpenBtnCount.textContent = String(count);
+        if (btnOpenCancelQueueModal) btnOpenCancelQueueModal.classList.toggle('d-none', count === 0);
+
+        if (count === 0) {
+            cancelQueueTableBody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">Danh sách trống. Hãy bấm "Thêm môn báo vắng khác" để chọn môn.</td></tr>';
+            return;
+        }
+
+        cancelQueueTableBody.innerHTML = cancelQueue.map((it, idx) => `
+            <tr>
+                <td class="text-center fw-bold text-muted">${idx + 1}</td>
+                <td><div class="fw-semibold text-dark">${escapeHtml(it.period)}</div></td>
+                <td class="text-center text-nowrap">
+                    <span class="badge bg-primary">P.${escapeHtml(it.room)}</span>
+                </td>
+                <td class="text-nowrap small">
+                    <div class="fw-semibold text-dark">${escapeHtml(formatIsoToVn(it.cancel_date))}</div>
+                    <div class="text-primary" style="font-size: 0.74rem;">${escapeHtml(it.weekday_label)}</div>
+                </td>
+                <td class="small">
+                    <div class="fw-semibold">${escapeHtml(it.teacher_name)}</div>
+                    <div class="text-muted" style="font-size: 0.75rem;">${escapeHtml(it.department)}</div>
+                </td>
+                <td class="small" style="max-width: 240px;"><div class="text-secondary">${escapeHtml(it.reason)}</div></td>
+                <td class="text-center">
+                    <button type="button" class="btn btn-sm btn-outline-danger" data-remove-idx="${idx}" title="Xóa">
+                        Xóa
+                    </button>
+                </td>
+            </tr>
+        `).join('');
+
+        cancelQueueTableBody.querySelectorAll('button[data-remove-idx]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const idx = Number(btn.getAttribute('data-remove-idx'));
+                if (!isNaN(idx)) {
+                    cancelQueue.splice(idx, 1);
+                    renderCancelQueue();
+                }
+            });
+        });
+    }
+
+    if (btnAddToCancelQueue) {
+        btnAddToCancelQueue.addEventListener('click', () => {
+            if (cancelForm && !cancelForm.checkValidity()) {
+                cancelForm.reportValidity();
+                return;
+            }
+            const teacherInput = cancelForm ? cancelForm.querySelector('input[name="teacher_name"]') : null;
+            const cancelDate = (cancelDateInput ? cancelDateInput.value : '').trim();
+            const weekdayLabel = (cancelDayDisplay ? cancelDayDisplay.value : '').trim();
+            const room = (cancelRoomSelect ? cancelRoomSelect.value : '').trim();
+            const teacherName = (teacherInput ? teacherInput.value : '').trim();
+            const department = (cancelDeptSelect ? cancelDeptSelect.value : '').trim();
+            const reason = (cancelReasonInput ? cancelReasonInput.value : '').trim();
+
+            // Nếu người dùng chọn nhiều thẻ môn trên lưới TKB, tự tách thành từng dòng riêng trong hàng đợi để dễ kiểm tra
+            const pickedCards = currentSchedules.filter(item => selectedIds.has(item.id));
+            let entriesToAdd = [];
+            if (pickedCards.length > 1) {
+                entriesToAdd = pickedCards.map(item => {
+                    const slotText = item.ca_label ? `${item.ca_label} (${item.period_label})` : item.period_label;
+                    const clsText = item.class_code ? ` [${item.class_code}]` : '';
+                    return `${slotText} - ${item.subject_name}${clsText}`;
+                });
+            } else {
+                const rawPeriod = (cancelPeriodInput ? cancelPeriodInput.value : '').trim();
+                if (rawPeriod) entriesToAdd = [rawPeriod];
+            }
+
+            let addedCount = 0;
+            let dupCount = 0;
+            entriesToAdd.forEach(periodStr => {
+                const exists = cancelQueue.some(q =>
+                    q.cancel_date === cancelDate &&
+                    q.room === room &&
+                    q.period.toLowerCase() === periodStr.toLowerCase()
+                );
+                if (exists) {
+                    dupCount++;
+                    return;
+                }
+                cancelQueue.push({
+                    cancel_date: cancelDate,
+                    weekday_label: weekdayLabel,
+                    room: room,
+                    period: periodStr,
+                    teacher_name: teacherName,
+                    department: department,
+                    reason: reason
+                });
+                addedCount++;
+            });
+
+            if (dupCount > 0 && addedCount === 0) {
+                alert('Môn / Ca này đã có trong hàng đợi rồi!');
+                return;
+            }
+
+            selectedIds.clear();
+            if (cancelPeriodInput) cancelPeriodInput.value = '';
+            renderScheduleCards();
+            renderCancelQueue();
+
+            if (cancelCartModalEl && window.bootstrap) {
+                const modal = bootstrap.Modal.getOrCreateInstance(cancelCartModalEl);
+                modal.show();
+            }
+        });
+    }
+
+    if (btnClearCancelQueue) {
+        btnClearCancelQueue.addEventListener('click', () => {
+            if (!cancelQueue.length) return;
+            if (confirm(`Xóa toàn bộ ${cancelQueue.length} mục trong hàng đợi?`)) {
+                cancelQueue = [];
+                renderCancelQueue();
+            }
+        });
+    }
+
+    if (btnSubmitCancelQueue) {
+        btnSubmitCancelQueue.addEventListener('click', async () => {
+            if (!cancelQueue.length) return;
+            const origHtml = btnSubmitCancelQueue.innerHTML;
+            btnSubmitCancelQueue.disabled = true;
+            btnSubmitCancelQueue.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang gửi danh sách...';
+            try {
+                const resp = await fetch("{{ url_for('submit_bulk_cancellation') }}", {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(cancelQueue)
+                });
+                const data = await resp.json();
+                if (data.success && data.redirect_url) {
+                    window.location.href = data.redirect_url;
+                    return;
+                }
+                alert(data.message || 'Không thể gửi danh sách báo vắng. Vui lòng thử lại.');
+            } catch (err) {
+                alert('Lỗi kết nối khi gửi danh sách báo vắng.');
+            } finally {
+                btnSubmitCancelQueue.disabled = false;
+                btnSubmitCancelQueue.innerHTML = origHtml;
+            }
+        });
+    }
+
+    if (cancelForm) {
+        cancelForm.addEventListener('submit', (e) => {
+            if (cancelQueue.length > 0) {
+                e.preventDefault();
+                if (confirm(`Bạn đang có ${cancelQueue.length} môn trong Hàng đợi bên dưới.\nBấm OK để gửi toàn bộ Hàng đợi, hoặc Hủy để kiểm tra/thêm tiếp môn hiện tại vào hàng đợi.`)) {
+                    if (btnSubmitCancelQueue) btnSubmitCancelQueue.click();
+                }
+            }
+        });
+    }
+
+    loadRoomSchedules();
+
+    // Tự động hiển thị Modal hướng dẫn ở lần đầu truy cập tab Báo vắng
+    const helpModalEl = document.getElementById('helpGuideModal');
+    const helpDontShowEl = document.getElementById('helpGuideDontShowAgain');
+    const HELP_KEY = 'b42lab_help_seen_cancellation_v1';
+    if (helpModalEl && window.bootstrap) {
+        if (!localStorage.getItem(HELP_KEY)) {
+            bootstrap.Modal.getOrCreateInstance(helpModalEl).show();
+        }
+        helpModalEl.addEventListener('hidden.bs.modal', () => {
+            if (helpDontShowEl && helpDontShowEl.checked) {
+                localStorage.setItem(HELP_KEY, '1');
+            }
+        });
     }
 });
 </script>

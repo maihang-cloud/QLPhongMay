@@ -1,4 +1,3 @@
-import os
 import unittest
 
 import app as app_module
@@ -70,13 +69,13 @@ class TestCoreSystem(unittest.TestCase):
             if plain:
                 self.assertNotIn(plain, html)
 
-        r_css = self.client.get('/static/css/admin_panel.css')
-        self.assertEqual(r_css.status_code, 200)
-        r_js = self.client.get('/static/js/admin_panel.js')
-        self.assertEqual(r_js.status_code, 200)
-        js_txt = r_js.get_data(as_text=True)
-        self.assertNotIn('{{', js_txt)
-        self.assertNotIn('{%', js_txt)
+        with self.client.get('/static/css/admin_panel.css') as r_css:
+            self.assertEqual(r_css.status_code, 200)
+        with self.client.get('/static/js/admin_panel.js') as r_js:
+            self.assertEqual(r_js.status_code, 200)
+            js_txt = r_js.get_data(as_text=True)
+            self.assertNotIn('{{', js_txt)
+            self.assertNotIn('{%', js_txt)
 
     def test_pc_mac_classification(self):
         self.assertEqual(classify_lab_pc_device('4C:D7:17:A0:AB:12', 'PC-62-.11'), (True, 'PC Phòng'))
@@ -230,6 +229,31 @@ class TestCoreSystem(unittest.TestCase):
         data = r_st.get_json()
         self.assertTrue(data['success'])
         self.assertEqual(len(data['room_map']), 8)
+
+    def test_local_admin_hidden_url_and_helpers(self):
+        # Guest client should NOT see local admin form on /login
+        guest = app_module.app.test_client()
+        r_login = guest.get('/login')
+        self.assertEqual(r_login.status_code, 200)
+        login_html = r_login.get_data(as_text=True)
+        self.assertNotIn('localAdminUsername', login_html)
+
+        # Hidden local admin URL should return 200 (when enabled), unknown slug -> 404
+        cfg = app_module.get_local_admin_config()
+        r_portal = guest.get(f"/{cfg['login_path']}")
+        self.assertEqual(r_portal.status_code, 200 if cfg['enabled'] else 404)
+        r_404 = guest.get('/non-existent-secret-portal-xyz')
+        self.assertEqual(r_404.status_code, 404)
+
+        # Exam time range parser & room schedule API
+        self.assertEqual(app_module.extract_exam_time_range('Tổ chức thi (08:30 - 10:00)'), '08:30 - 10:00')
+        r_sched = self.client.get('/api/room-schedules-by-date?room=5.1&date=2026-12-25')
+        self.assertEqual(r_sched.status_code, 200)
+        self.assertIn('schedules', r_sched.get_json())
+
+        # Bulk cancellation validation
+        r_bulk = self.client.post('/submit-bulk-cancellation', json=[])
+        self.assertEqual(r_bulk.status_code, 400)
 
 
 if __name__ == '__main__':

@@ -40,20 +40,24 @@
         const statusFilter = currentTabStatusFilter[tabName] || 'all';
         const searchInput = document.getElementById(`searchInput-${tabName}`);
         const roomSelect = document.getElementById(`roomFilter-${tabName}`);
+        const typeSelect = document.getElementById(`typeFilter-${tabName}`);
         const keyword = (searchInput ? searchInput.value : '').trim().toLowerCase();
         const roomVal = roomSelect ? roomSelect.value : 'all';
+        const typeVal = typeSelect ? typeSelect.value : 'all';
 
         const items = document.querySelectorAll(`.admin-list-item-${tabName}`);
         items.forEach(item => {
             const itemStatus = item.getAttribute('data-status') || 'Pending';
             const itemRoom = item.getAttribute('data-room') || '';
+            const itemKind = item.getAttribute('data-req-kind') || 'all';
             const itemSearch = item.getAttribute('data-search') || '';
 
             const matchStatus = (statusFilter === 'all') || (itemStatus === statusFilter);
             const matchRoom = (roomVal === 'all') || (itemRoom === roomVal);
+            const matchType = (typeVal === 'all') || (itemKind === typeVal);
             const matchSearch = (!keyword) || itemSearch.includes(keyword);
 
-            if (matchStatus && matchRoom && matchSearch) {
+            if (matchStatus && matchRoom && matchType && matchSearch) {
                 item.style.display = '';
             } else {
                 item.style.display = 'none';
@@ -136,14 +140,16 @@
         const searchInput = document.getElementById('searchInput-schedules');
         const roomSelect = document.getElementById('roomFilter-schedules');
         const daySelect = document.getElementById('dayFilter-schedules');
+        const typeSelect = document.getElementById('typeFilter-schedules');
         const clearBtn = document.getElementById('btnClearSearch-schedules');
 
         const keyword = (searchInput ? searchInput.value : '').trim().toLowerCase();
         const roomVal = roomSelect ? roomSelect.value : 'all';
         const dayVal = daySelect ? daySelect.value : 'all';
+        const typeVal = typeSelect ? typeSelect.value : 'all';
 
         if (clearBtn) {
-            if (keyword || roomVal !== 'all' || dayVal !== 'all') {
+            if (keyword || roomVal !== 'all' || dayVal !== 'all' || typeVal !== 'all') {
                 clearBtn.classList.remove('d-none');
             } else {
                 clearBtn.classList.add('d-none');
@@ -156,13 +162,15 @@
         rows.forEach(row => {
             const rRoom = row.getAttribute('data-room') || '';
             const rDay = row.getAttribute('data-day') || '';
+            const rType = row.getAttribute('data-stype') || 'study';
             const rSearch = row.getAttribute('data-search') || '';
 
             const matchRoom = (roomVal === 'all') || (rRoom === roomVal);
             const matchDay = (dayVal === 'all') || (rDay === dayVal);
+            const matchType = (typeVal === 'all') || (rType === typeVal);
             const matchKeyword = (!keyword) || rSearch.includes(keyword);
 
-            if (matchRoom && matchDay && matchKeyword) {
+            if (matchRoom && matchDay && matchType && matchKeyword) {
                 row.style.display = '';
                 visibleCount++;
             } else {
@@ -193,9 +201,11 @@
         const searchInput = document.getElementById('searchInput-schedules');
         const roomSelect = document.getElementById('roomFilter-schedules');
         const daySelect = document.getElementById('dayFilter-schedules');
+        const typeSelect = document.getElementById('typeFilter-schedules');
         if (searchInput) searchInput.value = '';
         if (roomSelect) roomSelect.value = 'all';
         if (daySelect) daySelect.value = 'all';
+        if (typeSelect) typeSelect.value = 'all';
         applyScheduleFilters();
     }
 
@@ -322,6 +332,75 @@
     window.switchAdminSubPane = switchAdminSubPane;
 
     // =========================================================================
+    // THÊM NHANH YÊU CẦU TỪ USER VÀO NHẬT KÝ CÔNG VIỆC (ĐANG THỰC HIỆN)
+    // =========================================================================
+    function _showAdminTopBanner(message, tone) {
+        let wrap = document.getElementById('b42TopAlertContainer');
+        if (!wrap) {
+            wrap = document.createElement('div');
+            wrap.id = 'b42TopAlertContainer';
+            wrap.className = 'b42-top-alert-wrap';
+            document.body.appendChild(wrap);
+        }
+        const t = tone || 'success';
+        const iconCls = t === 'danger' ? 'bi-exclamation-octagon-fill' : (t === 'warning' ? 'bi-exclamation-triangle-fill' : 'bi-check-lg');
+        const titleTxt = t === 'danger' ? 'Không thể thực hiện' : (t === 'warning' ? 'Lưu ý' : 'Thao tác thành công');
+        const el = document.createElement('div');
+        el.className = `b42-top-banner is-${t}`;
+        el.innerHTML = `
+            <div class="b42-banner-icon"><i class="bi ${iconCls}"></i></div>
+            <div class="flex-grow-1 small lh-sm pt-1">
+                <div class="fw-bold mb-0.5">${titleTxt}</div>
+                <div class="opacity-75">${escapeRouterHtml(message)}</div>
+            </div>
+            <button type="button" class="btn-close ms-1 mt-1 flex-shrink-0" aria-label="Close"></button>
+            <div class="b42-banner-progress"></div>
+        `;
+        el.querySelector('.btn-close').addEventListener('click', () => el.remove());
+        wrap.appendChild(el);
+        setTimeout(() => { if (el && el.parentNode) el.remove(); }, 5500);
+    }
+
+    async function addRequestToWorklog(reqType, reqId, btnEl) {
+        if (!btnEl) return;
+        const origHtml = btnEl.innerHTML;
+        btnEl.disabled = true;
+        btnEl.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang thêm...';
+
+        try {
+            const resp = await fetch('/admin/worklog/from-request', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: JSON.stringify({ req_type: reqType, req_id: reqId })
+            });
+            const data = await resp.json();
+            if (data && data.success) {
+                btnEl.disabled = false;
+                btnEl.classList.remove('btn-outline-primary');
+                btnEl.classList.add('btn-success');
+                btnEl.innerHTML = '<i class="bi bi-check2-circle me-1"></i>Đã vào NKCV';
+                btnEl.setAttribute('title', 'Xem trong Nhật ký công việc');
+                btnEl.onclick = function() {
+                    window.location.href = '/admin/panel?tab=worklog';
+                };
+                _showAdminTopBanner(data.message || 'Đã thêm vào Nhật ký công việc (Đang thực hiện)!', 'success');
+            } else {
+                btnEl.disabled = false;
+                btnEl.innerHTML = origHtml;
+                _showAdminTopBanner((data && data.message) || 'Không thể thêm vào Nhật ký công việc.', 'danger');
+            }
+        } catch (err) {
+            btnEl.disabled = false;
+            btnEl.innerHTML = origHtml;
+            _showAdminTopBanner('Lỗi kết nối khi thêm vào Nhật ký công việc.', 'danger');
+        }
+    }
+    window.addRequestToWorklog = addRequestToWorklog;
+
+    // =========================================================================
     // CHUYỂN ĐỔI GIAO DIỆN TỐI (CARBON GRAPHITE) / SÁNG (LƯU LOCALSTORAGE)
     // =========================================================================
     function setAdminTheme(mode) {
@@ -442,6 +521,8 @@
                 let badgeCls = 'bg-info-subtle text-info-emphasis border border-info-subtle';
                 if (rState === 'open_active') {
                     badgeCls = 'bg-success-subtle text-success border border-success-subtle';
+                } else if (rState === 'lan_wan_blocked') {
+                    badgeCls = 'bg-danger-subtle text-danger border border-danger-subtle';
                 } else if (rState === 'closed_cb_off') {
                     badgeCls = 'bg-warning-subtle text-warning-emphasis border border-warning-subtle';
                 } else if (rState === 'offline') {
@@ -456,7 +537,7 @@
 
             if (info.status === 'online') {
                 const pingVal = info.ping_ms != null ? `${Math.round(info.ping_ms)}ms` : 'Online';
-                if (rState === 'closed_cb_off' || (info.ping_ms != null && info.ping_ms > 150)) {
+                if (rState === 'closed_cb_off' || rState === 'lan_wan_blocked' || (info.ping_ms != null && info.ping_ms > 150)) {
                     nodeEl.classList.add('status-warn');
                     pingEl.classList.add('ping-warn');
                     pingEl.textContent = pingVal;
@@ -491,13 +572,15 @@
             if (data.offline_rooms && data.offline_rooms.length > 0) {
                 kpiSub.innerHTML = `<span class="text-danger fw-bold">${data.offline_rooms.join(', ')} mất kết nối</span>`;
             } else {
-                let openCnt = 0, idleCnt = 0, cbOffCnt = 0;
+                let openCnt = 0, blockedCnt = 0, idleCnt = 0, cbOffCnt = 0;
                 Object.values(data.room_map).forEach(ri => {
                     if (ri.room_state === 'open_active') openCnt += 1;
+                    else if (ri.room_state === 'lan_wan_blocked') blockedCnt += 1;
                     else if (ri.room_state === 'lan_up_idle') idleCnt += 1;
                     else if (ri.room_state === 'closed_cb_off') cbOffCnt += 1;
                 });
-                kpiSub.innerHTML = `<span class="text-success fw-semibold">${openCnt} mở học • ${idleCnt} bật Switch • ${cbOffCnt} tắt CB</span>`;
+                const blkHtml = blockedCnt > 0 ? ` • <span class="text-danger">${blockedCnt} ngắt LAN→WAN</span>` : '';
+                kpiSub.innerHTML = `<span class="text-success fw-semibold">${openCnt} mở học${blkHtml} • ${idleCnt} bật Switch • ${cbOffCnt} tắt CB</span>`;
             }
         }
 
@@ -544,17 +627,27 @@
         const telem = info.telemetry || {};
 
         const modelBadge = document.getElementById('rdModalModelBadge');
+        const stateBadge = document.getElementById('rdModalStateBadge');
         const titleEl = document.getElementById('rdModalTitle');
         const subEl = document.getElementById('rdModalSub');
         const portsGrid = document.getElementById('rdPortsGrid');
         const diagBox = document.getElementById('rdDiagnosticBox');
         const metricsGrid = document.getElementById('rdMetricsGrid');
 
-        const fwStr = telem.firmware && telem.firmware !== '-' ? ` • FW v${telem.firmware}` : '';
+        const fwStr = telem.firmware && telem.firmware !== '-' ? ` • FW ${telem.firmware}` : '';
         if (modelBadge) modelBadge.textContent = `${info.router_model || 'Grandstream'}${fwStr}`;
+        if (stateBadge) {
+            const rs = info.room_state || (info.status === 'online' ? 'wan_ping_only' : 'offline');
+            let cls = 'bg-info-subtle text-info-emphasis border border-info-subtle';
+            if (rs === 'open_active') cls = 'bg-success-subtle text-success border border-success-subtle';
+            else if (rs === 'lan_wan_blocked' || rs === 'offline') cls = 'bg-danger-subtle text-danger border border-danger-subtle';
+            else if (rs === 'closed_cb_off') cls = 'bg-warning-subtle text-warning-emphasis border border-warning-subtle';
+            stateBadge.className = `badge rounded-pill ${cls}`;
+            stateBadge.textContent = `● ${info.room_state_label || 'Đang kiểm tra...'}`;
+        }
         if (titleEl) titleEl.textContent = `CHI TIẾT ROUTER PHÒNG ${room}`;
         if (subEl) {
-            subEl.textContent = `WAN: ${info.target_ip || '-'}:${info.https_port || 443}  |  LAN: ${info.lan_ip || '-'}/24  |  Trạng thái: ${info.room_state_label || 'Đang kiểm tra...'}`;
+            subEl.textContent = `WAN: ${info.target_ip || '-'}:${info.https_port || 443}  |  LAN: ${info.lan_ip || '-'}/24  |  Cập nhật: ${info.updated_at || '-'}`;
         }
 
         if (isLoading && portsGrid) {
@@ -565,16 +658,13 @@
                 portsGrid.innerHTML = `<div class="text-muted small py-2">Chưa có dữ liệu cổng vật lý (Cổng HTTPS ${info.https_port || 443} trên Router Phòng ${room} chưa mở Web WAN Access).</div>`;
             } else {
                 portsGrid.innerHTML = ports.map(p => {
-                    const bg = p.is_up ? '#DCFCE7' : '#E2E8F0';
-                    const bd = p.is_up ? '#16A34A' : '#94A3B8';
-                    const fg = p.is_up ? '#15803D' : '#475569';
-                    const iconColor = p.is_up ? '#16A34A' : '#64748B';
+                    const cls = p.is_up ? 'is-up' : 'is-down';
                     return `
-                        <div class="text-center p-2 rounded-3" style="min-width: 74px; background:${bg}; border: 1.5px solid ${bd};">
-                            <div class="mx-auto mb-1 rounded-1" style="width: 32px; height: 14px; background:${iconColor};"></div>
-                            <div class="fw-bold text-dark" style="font-size: 0.74rem;">${escapeRouterHtml(p.port_name)}</div>
-                            <div class="fw-semibold" style="font-size: 0.65rem; color:${fg};">${escapeRouterHtml(p.role)}•${p.is_up ? 'UP' : 'DOWN'}</div>
-                            <div style="font-size: 0.63rem; color:${fg};">${escapeRouterHtml(p.speed_label)}</div>
+                        <div class="rd-port-tile text-center p-2 rounded-3 ${cls}">
+                            <div class="rd-port-bar mx-auto mb-1 rounded-1"></div>
+                            <div class="rd-port-name fw-bold">${escapeRouterHtml(p.port_name)}</div>
+                            <div class="rd-port-role fw-semibold">${escapeRouterHtml(p.role)}•${p.is_up ? 'UP' : 'DOWN'}</div>
+                            <div class="rd-port-speed">${escapeRouterHtml(p.speed_label)}</div>
                         </div>
                     `;
                 }).join('');
@@ -582,7 +672,13 @@
         }
 
         if (diagBox) {
-            diagBox.innerHTML = `<strong><i class="bi bi-info-circle-fill me-1"></i>Chẩn đoán tự động Phòng ${room}:</strong><br>${escapeRouterHtml(telem.diagnostic_note || 'Bấm "Làm mới phòng này" để đọc thông số trực tiếp từ Router.')}`;
+            const pcSum = telem.pc_agent_summary || null;
+            let pcSumHtml = '';
+            if (pcSum && pcSum.total > 0) {
+                const topAppsStr = (pcSum.top_apps && pcSum.top_apps.length) ? ` • Ứng dụng chính: <strong>${escapeRouterHtml(pcSum.top_apps.join(', '))}</strong>` : '';
+                pcSumHtml = `<div class="mt-1 pt-1 border-top border-warning-subtle"><i class="bi bi-pc-display-horizontal me-1 text-primary"></i><strong>PC Agent (${pcSum.total} máy):</strong> <span class="text-success fw-semibold">${pcSum.active || 0} đang thao tác</span> • <span class="text-warning-emphasis fw-semibold">${pcSum.idle || 0} nhàn rỗi/khóa</span>${topAppsStr}</div>`;
+            }
+            diagBox.innerHTML = `<strong><i class="bi bi-info-circle-fill me-1"></i>Chẩn đoán tự động Phòng ${room}:</strong><br>${escapeRouterHtml(telem.diagnostic_note || 'Bấm "Làm mới phòng này" để đọc thông số trực tiếp từ Router.')}${pcSumHtml}`;
         }
 
         if (metricsGrid) {
@@ -593,7 +689,7 @@
                 { title: 'Tổng Lưu lượng WAN', val: `Down: ${telem.total_rx_str || info.total_rx_str || '0 B'}`, sub: `Up: ${telem.total_tx_str || info.total_tx_str || '0 B'} • Tốc độ: ⬇${info.rx_rate_str || '0 B/s'}` },
             ];
             metricsGrid.innerHTML = mCards.map(c => `
-                <div class="col-6">
+                <div class="col-6 col-md-3">
                     <div class="p-2 rounded-3 bg-light border h-100">
                         <div class="text-muted" style="font-size: 0.67rem;">${escapeRouterHtml(c.title)}</div>
                         <div class="fw-bold text-dark text-truncate" style="font-size: 0.78rem;">${escapeRouterHtml(c.val)}</div>
@@ -608,10 +704,16 @@
 
     function setRouterDeviceFilter(mode) {
         window._currentDeviceFilterMode = mode;
-        const btnAll = document.getElementById('rdFilterAllBtn');
-        const btnOn = document.getElementById('rdFilterOnlineBtn');
-        if (btnAll) btnAll.classList.toggle('active', mode === 'all');
-        if (btnOn) btnOn.classList.toggle('active', mode === 'online');
+        const map = {
+            all: 'rdFilterAllBtn',
+            active: 'rdFilterActiveBtn',
+            idle: 'rdFilterIdleBtn',
+            online: 'rdFilterOnlineBtn',
+        };
+        Object.entries(map).forEach(([k, id]) => {
+            const btn = document.getElementById(id);
+            if (btn) btn.classList.toggle('active', mode === k);
+        });
         renderRouterModalDevices();
     }
 
@@ -626,23 +728,38 @@
         const otherDevices = allDevices.filter(d => d.is_lab_pc === false);
         const baseList = showOther ? allDevices : pcDevices;
         const onlineDevices = baseList.filter(d => d.is_online);
+        const activeAgentDevices = baseList.filter(d => d.pc_agent && d.pc_agent.state === 'active');
+        const idleAgentDevices = baseList.filter(d => d.pc_agent && (d.pc_agent.state === 'idle' || d.pc_agent.state === 'locked'));
 
         const cntAllEl = document.getElementById('rdCountAll');
         const cntOnEl = document.getElementById('rdCountOnline');
+        const cntActEl = document.getElementById('rdCountActive');
+        const cntIdleEl = document.getElementById('rdCountIdle');
         const cntOtherEl = document.getElementById('rdOtherCount');
         if (cntAllEl) cntAllEl.textContent = String(baseList.length);
         if (cntOnEl) cntOnEl.textContent = String(onlineDevices.length);
+        if (cntActEl) cntActEl.textContent = String(activeAgentDevices.length);
+        if (cntIdleEl) cntIdleEl.textContent = String(idleAgentDevices.length);
         if (cntOtherEl) cntOtherEl.textContent = String(otherDevices.length);
 
-        let list = window._currentDeviceFilterMode === 'online' ? onlineDevices : baseList;
+        let list = baseList;
+        if (window._currentDeviceFilterMode === 'online') list = onlineDevices;
+        else if (window._currentDeviceFilterMode === 'active') list = activeAgentDevices;
+        else if (window._currentDeviceFilterMode === 'idle') list = idleAgentDevices;
+
         const kw = ((document.getElementById('rdDeviceSearchInput') || {}).value || '').trim().toLowerCase();
         if (kw) {
-            list = list.filter(d =>
-                String(d.computer_name || '').toLowerCase().includes(kw) ||
-                String(d.ip || '').toLowerCase().includes(kw) ||
-                String(d.mac || '').toLowerCase().includes(kw) ||
-                String(d.device_category || '').toLowerCase().includes(kw)
-            );
+            list = list.filter(d => {
+                const ag = d.pc_agent || {};
+                return String(d.computer_name || '').toLowerCase().includes(kw) ||
+                    String(d.ip || '').toLowerCase().includes(kw) ||
+                    String(d.mac || '').toLowerCase().includes(kw) ||
+                    String(d.device_category || '').toLowerCase().includes(kw) ||
+                    String(ag.active_app_friendly || '').toLowerCase().includes(kw) ||
+                    String(ag.active_process || '').toLowerCase().includes(kw) ||
+                    String(ag.active_window_title || '').toLowerCase().includes(kw) ||
+                    String((ag.open_apps || []).join(' ')).toLowerCase().includes(kw);
+            });
         }
 
         const tbody = document.getElementById('rdDevicesTableBody');
@@ -651,7 +768,7 @@
         if (list.length === 0) {
             tbody.innerHTML = `
                 <tr>
-                    <td colspan="7" class="text-center text-muted py-4">
+                    <td colspan="5" class="text-center text-muted py-4">
                         ${allDevices.length === 0
                             ? 'Chưa có thiết bị nào trong danh sách (hoặc Router phòng này chưa mở kết nối giám sát).'
                             : (baseList.length === 0
@@ -669,30 +786,66 @@
             const isPc = (d.is_lab_pc !== false);
             const catLabel = d.device_category || (isPc ? 'PC Phòng' : 'Thiết bị khác');
             const catBadge = isPc
-                ? `<span class="badge text-bg-success" style="font-size:0.63rem; background-color:#0D9488 !important;">${escapeRouterHtml(catLabel)}</span>`
-                : `<span class="badge bg-secondary-subtle text-secondary border" style="font-size:0.63rem;">${escapeRouterHtml(catLabel)}</span>`;
-            const statusDot = isOn
-                ? `<span class="badge bg-success-subtle text-success border border-success-subtle me-1" style="font-size:0.63rem;">● Online</span>`
-                : `<span class="badge bg-secondary-subtle text-secondary border me-1" style="font-size:0.63rem;">ARP Cache</span>`;
-            const bwInfo = isOn
-                ? `<span class="fw-semibold text-primary">⬇ ${escapeRouterHtml(d.down_rate_str)} | ⬆ ${escapeRouterHtml(d.up_rate_str)}</span><br><small class="text-muted">Tổng: ${escapeRouterHtml(d.total_bytes_str)}</small>`
-                : `<span class="text-muted" style="font-size:0.69rem;">Lưu vết ca trước</span>`;
+                ? `<span class="badge text-bg-success ms-1" style="font-size:0.6rem; background-color:#0D9488 !important;">${escapeRouterHtml(catLabel)}</span>`
+                : `<span class="badge bg-secondary-subtle text-secondary border ms-1" style="font-size:0.6rem;">${escapeRouterHtml(catLabel)}</span>`;
+
+            const ag = d.pc_agent || null;
+            let statusDot;
+            if (ag && ag.state === 'active') {
+                statusDot = `<span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size:0.66rem;">● ${escapeRouterHtml(ag.state_label || 'Đang dùng')}</span>`;
+            } else if (ag && ag.state === 'locked') {
+                statusDot = `<span class="badge bg-primary-subtle text-primary border border-primary-subtle" style="font-size:0.66rem;">● ${escapeRouterHtml(ag.state_label || 'Khóa màn hình')}</span>`;
+            } else if (ag && ag.state === 'idle') {
+                statusDot = `<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle" style="font-size:0.66rem;">● ${escapeRouterHtml(ag.state_label || 'Nhàn rỗi')}</span>`;
+            } else if (isOn) {
+                statusDot = `<span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size:0.66rem;">● Online</span>`;
+            } else {
+                statusDot = `<span class="badge bg-secondary-subtle text-secondary border" style="font-size:0.66rem;">ARP Cache</span>`;
+            }
+
+            let appLineHtml = '';
+            if (ag && (ag.active_app_friendly || ag.active_process)) {
+                const procSub = ag.active_process ? ` <span class="text-muted fw-normal font-monospace">(${escapeRouterHtml(ag.active_process)})</span>` : '';
+                const titleSub = ag.active_window_title ? `<div class="text-muted text-truncate" style="max-width:220px; font-size:0.66rem;">${escapeRouterHtml(String(ag.active_window_title).slice(0, 60))}</div>` : '';
+                appLineHtml = `<div class="text-primary fw-semibold mt-0.5" style="font-size:0.71rem;">▸ ${escapeRouterHtml(ag.active_app_friendly || ag.active_process)}${procSub}</div>${titleSub}`;
+            } else if (d.os) {
+                appLineHtml = `<div class="text-muted" style="font-size:0.67rem;">${escapeRouterHtml(d.os)}</div>`;
+            }
+
+            const metaSub = `${escapeRouterHtml(d.vlan || 'VLAN 1')}${ag && ag.username && ag.username !== '-' ? ` • user: ${escapeRouterHtml(ag.username)}` : ''}`;
+
+            let rightColHtml = '';
+            const hasTraffic = Number(d.down_rate_bps || 0) > 0 || Number(d.up_rate_bps || 0) > 0;
+            if (ag && ag.updated_at) {
+                const shortTime = String(ag.updated_at).split(' ')[0] || ag.updated_at;
+                rightColHtml = `<div class="font-monospace fw-semibold text-dark" style="font-size:0.72rem;">${escapeRouterHtml(shortTime)}</div>`;
+                if (hasTraffic) {
+                    rightColHtml += `<small class="text-primary">⬇ ${escapeRouterHtml(d.down_rate_str)}</small>`;
+                } else {
+                    rightColHtml += `<small class="text-muted" style="font-size:0.65rem;">PC Agent</small>`;
+                }
+            } else if (isOn) {
+                rightColHtml = `<span class="fw-semibold text-primary">⬇ ${escapeRouterHtml(d.down_rate_str)} | ⬆ ${escapeRouterHtml(d.up_rate_str)}</span><br><small class="text-muted">Tổng: ${escapeRouterHtml(d.total_bytes_str)}</small>`;
+            } else {
+                rightColHtml = `<span class="text-muted" style="font-size:0.69rem;">Lưu vết ca trước</span>`;
+            }
 
             return `
                 <tr>
-                    <td class="text-muted fw-semibold">${stt}</td>
+                    <td class="text-muted fw-semibold font-monospace">${stt}</td>
                     <td>
-                        <strong class="text-dark">${escapeRouterHtml(d.computer_name || '-')}</strong>
-                        ${d.os ? `<br><small class="text-muted">${escapeRouterHtml(d.os)}</small>` : ''}
+                        <div><strong class="text-dark">${escapeRouterHtml(d.computer_name || '-')}</strong>${catBadge}</div>
+                        ${appLineHtml}
                     </td>
-                    <td class="fw-bold text-primary font-monospace">${escapeRouterHtml(d.ip || '-')}</td>
-                    <td class="font-monospace text-secondary" style="font-size:0.72rem;">${escapeRouterHtml(d.mac || '-')}</td>
-                    <td>${catBadge}</td>
                     <td>
-                        ${statusDot}
-                        <span class="text-muted" style="font-size:0.68rem;">${escapeRouterHtml(d.vlan || 'VLAN 1')}</span>
+                        <div class="fw-bold text-primary font-monospace">${escapeRouterHtml(d.ip || '-')}</div>
+                        <div class="font-monospace text-secondary" style="font-size:0.67rem;">${escapeRouterHtml(d.mac || '-')}</div>
                     </td>
-                    <td class="text-end">${bwInfo}</td>
+                    <td>
+                        <div>${statusDot}</div>
+                        <div class="text-muted mt-0.5" style="font-size:0.67rem;">${metaSub}</div>
+                    </td>
+                    <td class="text-end">${rightColHtml}</td>
                 </tr>
             `;
         }).join('');
@@ -1023,6 +1176,8 @@
         document.getElementById('worklogSubmitBtn').textContent = 'Lưu vào Nhật ký công việc';
 
         document.getElementById('wl_work_date').value = window.ADMIN_PANEL_CFG.todayDateStr;
+        const wlCompAdd = document.getElementById('wl_completed_date');
+        if (wlCompAdd) wlCompAdd.value = '';
         document.getElementById('wl_shift_name').value = 'Ca sáng';
         document.getElementById('wl_priority').value = 'normal';
         document.getElementById('wl_category').value = 'server_net';
@@ -1044,6 +1199,8 @@
         document.getElementById('worklogSubmitBtn').textContent = 'Lưu Cập Nhật';
 
         document.getElementById('wl_work_date').value = btnEl.getAttribute('data-date') || window.ADMIN_PANEL_CFG.todayDateStr;
+        const wlCompEdit = document.getElementById('wl_completed_date');
+        if (wlCompEdit) wlCompEdit.value = (btnEl.getAttribute('data-completed-date') || '').slice(0, 10);
         document.getElementById('wl_shift_name').value = btnEl.getAttribute('data-shift') || 'Ca sáng';
         document.getElementById('wl_priority').value = btnEl.getAttribute('data-priority') || 'normal';
         document.getElementById('wl_category').value = btnEl.getAttribute('data-category') || 'server_net';
@@ -1056,6 +1213,24 @@
         const modal = new bootstrap.Modal(document.getElementById('worklogModal'));
         modal.show();
     }
+
+    (function bindWorklogDateStatusSync() {
+        const compEl = document.getElementById('wl_completed_date');
+        const statusEl = document.getElementById('wl_status');
+        if (!compEl || !statusEl) return;
+        compEl.addEventListener('change', () => {
+            if (compEl.value) {
+                statusEl.value = 'completed';
+            }
+        });
+        statusEl.addEventListener('change', () => {
+            if (statusEl.value === 'completed' && !compEl.value) {
+                compEl.value = (window.ADMIN_PANEL_CFG && window.ADMIN_PANEL_CFG.todayDateStr) || '';
+            } else if (statusEl.value !== 'completed') {
+                compEl.value = '';
+            }
+        });
+    })();
 
     // ====================================================
     // LOGIC CHECKLIST DEPLOY 8 PHÒNG MÁY (23 BƯỚC CHUẨN SOP)
@@ -1114,7 +1289,11 @@
         url.searchParams.set('tab', 'worklog');
         url.searchParams.set('wl_view', 'deploy');
         url.searchParams.set('deploy_campaign', campaignName);
-        window.location.href = url.toString();
+        if (typeof window.fetchAdminUrlAjax === 'function') {
+            window.fetchAdminUrlAjax(url.toString(), { preserveWorklogSubview: 'deploy' });
+        } else {
+            window.location.href = url.toString();
+        }
     }
 
     function selectDeployRoom(roomCode) {
@@ -1416,7 +1595,11 @@
                 return;
             }
         }
-        selectEl.form.submit();
+        if (typeof window.submitAdminFormAjax === 'function') {
+            window.submitAdminFormAjax(selectEl.form);
+        } else {
+            selectEl.form.submit();
+        }
     }
 
     // ==========================================
@@ -1587,6 +1770,10 @@
         document.getElementById('edit_study_period').value = period;
         document.getElementById('edit_num_weeks').value = weeks;
         document.getElementById('edit_notes').value = notes;
+        const stEl = document.getElementById('edit_schedule_type');
+        if (stEl) stEl.value = btnEl.getAttribute('data-stype') || 'study';
+        const inetEl = document.getElementById('edit_internet_requirement');
+        if (inetEl) inetEl.value = btnEl.getAttribute('data-inet') || '';
 
         const deptSel = document.getElementById('edit_department');
         let foundOption = Array.from(deptSel.options).some(opt => opt.value === dept);
@@ -1828,12 +2015,484 @@
             autoReloadSeconds--;
             if (autoReloadSeconds <= 0) {
                 autoReloadSeconds = 30;
-                // Giữ nguyên tab hiện tại khi tải lại
+                // Làm mới ngầm đúng tab hiện tại mà không reload toàn trang hay mất bộ lọc
                 const url = new URL(window.location.href);
                 url.searchParams.set('tab', currentTab);
-                window.location.href = url.toString();
+                if (typeof window.fetchAdminUrlAjax === 'function') {
+                    window.fetchAdminUrlAjax(url.toString(), { silent: true });
+                } else {
+                    window.location.href = url.toString();
+                }
             } else {
                 updateAutoReloadUI();
             }
         }, 1000);
     }
+
+    // =========================================================================
+    // BỘ ĐIỀU PHỐI AJAX PARTIAL UPDATE + BẢO TOÀN BỘ LỌC & VỊ TRÍ CUỘN
+    // (Chặn toàn bộ reload trắng trang khi Tìm / Sửa / Xóa / Lọc trên Admin)
+    // =========================================================================
+    (function initAdminAjaxManager() {
+        let _ajaxInFlight = false;
+
+        function _setTopProgress(active) {
+            let bar = document.getElementById('b42AjaxTopProgress');
+            if (!bar) {
+                bar = document.createElement('div');
+                bar.id = 'b42AjaxTopProgress';
+                bar.style.cssText = 'position:fixed;top:0;left:0;height:3px;width:0;background:linear-gradient(90deg,#0D9488,#38BDF8);z-index:1090;transition:width .25s ease,opacity .25s ease;pointer-events:none;opacity:0;';
+                document.body.appendChild(bar);
+            }
+            if (active) {
+                bar.style.opacity = '1';
+                bar.style.width = '72%';
+            } else {
+                bar.style.width = '100%';
+                setTimeout(() => {
+                    bar.style.opacity = '0';
+                    setTimeout(() => { bar.style.width = '0'; }, 220);
+                }, 160);
+            }
+        }
+
+        function _shouldSkipForm(form) {
+            if (!form) return true;
+            if (form.getAttribute('data-no-ajax') === 'true') return true;
+            if ((form.getAttribute('target') || '').toLowerCase() === '_blank') return true;
+            const enc = (form.getAttribute('enctype') || '').toLowerCase();
+            if (enc.includes('multipart/form-data')) return true;
+            const action = (form.getAttribute('action') || '').toLowerCase();
+            if (!action) return true;
+            if (action.includes('/export') || action.includes('/logout') || action.includes('/import') || action.includes('download')) {
+                return true;
+            }
+            return false;
+        }
+
+        function _shouldSkipLink(link) {
+            if (!link || !link.href) return true;
+            if (link.getAttribute('data-no-ajax') === 'true') return true;
+            if ((link.getAttribute('target') || '').toLowerCase() === '_blank') return true;
+            if (link.hasAttribute('download')) return true;
+            try {
+                const targetUrl = new URL(link.href, window.location.origin);
+                if (targetUrl.origin !== window.location.origin) return true;
+                if (!targetUrl.pathname.startsWith('/admin/panel')) return true;
+            } catch (e) {
+                return true;
+            }
+            // Chỉ chặn các link lọc/chuyển trang nằm bên trong nội dung tab Admin
+            if (!link.closest('#adminTabsContent')) return true;
+            return false;
+        }
+
+        function captureAdminUIState(opts) {
+            const options = opts || {};
+            const activePaneId = getActiveAdminTab();
+            const activeMenuBtn = document.querySelector('#adminTabs .nav-link.active');
+            const activeSubPill = document.querySelector('#adminSubNav .admin-subnav-group:not(.d-none) .subnav-pill.active');
+
+            const searchInputs = {};
+            document.querySelectorAll('#adminTabsContent input[id^="searchInput-"]').forEach(el => {
+                searchInputs[el.id] = el.value || '';
+            });
+
+            const selectFilters = {};
+            document.querySelectorAll('#adminTabsContent select[id^="roomFilter-"], #adminTabsContent select[id^="dayFilter-"], #adminTabsContent select[id^="statusFilter-"], #adminTabsContent select[id^="typeFilter-"]').forEach(el => {
+                selectFilters[el.id] = el.value;
+            });
+
+            const tableScrolls = {};
+            document.querySelectorAll('#adminTabsContent > .tab-pane').forEach(pane => {
+                pane.querySelectorAll('.table-responsive').forEach((wrap, idx) => {
+                    if (wrap.scrollTop > 0 || wrap.scrollLeft > 0) {
+                        tableScrolls[`${pane.id}:${idx}`] = { top: wrap.scrollTop, left: wrap.scrollLeft };
+                    }
+                });
+            });
+
+            let worklogSubview = options.preserveWorklogSubview || null;
+            if (!worklogSubview) {
+                const wlDeploy = document.getElementById('wlDeploySection');
+                if (wlDeploy && !wlDeploy.classList.contains('d-none')) {
+                    worklogSubview = 'deploy';
+                } else {
+                    worklogSubview = 'daily';
+                }
+            }
+
+            return {
+                activePaneId,
+                activeMenuBtnId: activeMenuBtn ? activeMenuBtn.id : null,
+                activeSubPaneKey: activeSubPill ? activeSubPill.getAttribute('data-pane') : null,
+                scrollY: window.scrollY || window.pageYOffset || 0,
+                tableScrolls,
+                searchInputs,
+                selectFilters,
+                tabStatusFilters: { ...currentTabStatusFilter },
+                worklogCategory: typeof currentWorklogCategory !== 'undefined' ? currentWorklogCategory : 'all',
+                worklogSubview
+            };
+        }
+
+        function _extractFlashBanners(doc) {
+            const banners = [];
+            doc.querySelectorAll('#b42TopAlertContainer .b42-top-banner').forEach(el => {
+                let tone = 'info';
+                if (el.classList.contains('is-success')) tone = 'success';
+                else if (el.classList.contains('is-danger')) tone = 'danger';
+                else if (el.classList.contains('is-warning')) tone = 'warning';
+                const body = el.querySelector('.opacity-75');
+                const msg = body ? body.textContent.trim() : el.textContent.trim();
+                if (msg) banners.push({ msg, tone });
+            });
+            return banners;
+        }
+
+        function _syncMenuBadges(doc) {
+            // Đồng bộ badge-dot trên 8 menu chính
+            doc.querySelectorAll('#adminTabs .nav-link[id]').forEach(newBtn => {
+                const liveBtn = document.getElementById(newBtn.id);
+                if (!liveBtn) return;
+                const oldDot = liveBtn.querySelector('.badge-dot');
+                const newDot = newBtn.querySelector('.badge-dot');
+                if (oldDot) oldDot.remove();
+                if (newDot) liveBtn.insertBefore(newDot.cloneNode(true), liveBtn.firstChild);
+            });
+
+            // Đồng bộ badge số lượng trên các Sub-nav pills
+            doc.querySelectorAll('#adminSubNav .subnav-pill[data-pane]').forEach(newPill => {
+                const key = newPill.getAttribute('data-pane');
+                const livePill = document.querySelector(`#adminSubNav .subnav-pill[data-pane="${key}"]`);
+                if (!livePill) return;
+                const oldBadge = livePill.querySelector('.badge');
+                const newBadge = newPill.querySelector('.badge');
+                if (oldBadge && newBadge) {
+                    oldBadge.className = newBadge.className;
+                    oldBadge.textContent = newBadge.textContent;
+                } else if (oldBadge && !newBadge) {
+                    oldBadge.remove();
+                } else if (!oldBadge && newBadge) {
+                    livePill.appendChild(newBadge.cloneNode(true));
+                }
+            });
+        }
+
+        function _syncDeployMapFromDoc(doc) {
+            try {
+                const scripts = doc.querySelectorAll('script');
+                for (const sc of scripts) {
+                    const txt = sc.textContent || '';
+                    const m = txt.match(/deployRoomStateMap\s*:\s*(\{[\s\S]*?\})\s*\n\s*\};/);
+                    if (m && m[1]) {
+                        const parsed = JSON.parse(m[1]);
+                        if (window.ADMIN_PANEL_CFG) {
+                            window.ADMIN_PANEL_CFG.deployRoomStateMap = parsed;
+                        }
+                        if (typeof deployRoomStateMap !== 'undefined') {
+                            deployRoomStateMap = parsed;
+                        }
+                        break;
+                    }
+                }
+            } catch (e) {}
+        }
+
+        function _closeActiveModals() {
+            document.querySelectorAll('.modal.show').forEach(modalEl => {
+                try {
+                    const inst = bootstrap.Modal.getInstance(modalEl) || bootstrap.Modal.getOrCreateInstance(modalEl);
+                    inst.hide();
+                } catch (e) {
+                    modalEl.classList.remove('show');
+                    modalEl.style.display = 'none';
+                }
+            });
+            setTimeout(() => {
+                if (!document.querySelector('.modal.show')) {
+                    document.querySelectorAll('.modal-backdrop').forEach(b => b.remove());
+                    document.body.classList.remove('modal-open');
+                    document.body.style.removeProperty('overflow');
+                    document.body.style.removeProperty('padding-right');
+                }
+            }, 220);
+        }
+
+        function restoreAdminUIState(state, finalUrl) {
+            // 1. Giữ nguyên tab-pane đang mở
+            if (state.activePaneId) {
+                document.querySelectorAll('#adminTabsContent > .tab-pane').forEach(p => {
+                    p.classList.toggle('show', p.id === state.activePaneId);
+                    p.classList.toggle('active', p.id === state.activePaneId);
+                });
+            }
+
+            // 2. Khôi phục ô tìm kiếm và dropdown lọc
+            Object.entries(state.searchInputs || {}).forEach(([id, val]) => {
+                const el = document.getElementById(id);
+                if (el) el.value = val;
+            });
+            Object.entries(state.selectFilters || {}).forEach(([id, val]) => {
+                const el = document.getElementById(id);
+                if (el && Array.from(el.options).some(o => o.value === val)) {
+                    el.value = val;
+                }
+            });
+
+            // 3. Khôi phục bộ lọc trạng thái cho 3 tab yêu cầu (requests / issues / cancellations)
+            ['requests', 'issues', 'cancellations'].forEach(tabName => {
+                const stVal = (state.tabStatusFilters && state.tabStatusFilters[tabName]) || 'all';
+                currentTabStatusFilter[tabName] = stVal;
+                const btns = document.querySelectorAll(`button[data-tab-filter="${tabName}"]`);
+                btns.forEach(b => {
+                    b.classList.remove('active-all', 'active-open', 'active-locked');
+                    if ((b.getAttribute('data-status') || 'all') === stVal) {
+                        b.classList.add('active-all');
+                    }
+                });
+                if (document.getElementById(tabName)) {
+                    applyAdminTabFilters(tabName);
+                }
+            });
+
+            // 4. Khôi phục bộ lọc Lịch học (schedules)
+            if (document.getElementById('schedules')) {
+                applyScheduleFilters();
+            }
+
+            // 5. Khôi phục Nhật ký công việc (worklog) + Checklist Deploy
+            if (document.getElementById('worklog')) {
+                if (typeof currentWorklogCategory !== 'undefined') {
+                    currentWorklogCategory = state.worklogCategory || 'all';
+                }
+                document.querySelectorAll('button[data-wl-cat]').forEach(b => {
+                    b.classList.remove('active-all', 'active-open', 'active-locked');
+                    if (b.getAttribute('data-wl-cat') === (state.worklogCategory || 'all')) {
+                        b.classList.add('active-all');
+                    }
+                });
+                if (typeof applyWorklogFilters === 'function') {
+                    applyWorklogFilters();
+                }
+                if (typeof switchWorklogSubView === 'function' && state.worklogSubview) {
+                    switchWorklogSubView(state.worklogSubview);
+                }
+                if (typeof initDeployChecklistUI === 'function') {
+                    initDeployChecklistUI();
+                }
+            }
+
+            // 6. Khóa giao diện nếu đang là tài khoản Contributor
+            if (typeof applyContributorReadOnlyLock === 'function') {
+                applyContributorReadOnlyLock();
+            }
+
+            // 7. Đồng bộ trạng thái auto-reload badge
+            if (typeof updateAutoReloadUI === 'function') {
+                updateAutoReloadUI();
+            }
+
+            // 8. Đồng bộ lại URL trình duyệt nhẹ nhàng (giữ đúng tab hiện tại)
+            if (finalUrl) {
+                try {
+                    const u = new URL(finalUrl, window.location.origin);
+                    if (state.activePaneId) u.searchParams.set('tab', state.activePaneId);
+                    window.history.replaceState({}, '', u.toString());
+                } catch (e) {}
+            }
+
+            // 9. Khôi phục chính xác vị trí cuộn của trang & từng bảng
+            requestAnimationFrame(() => {
+                window.scrollTo({ top: state.scrollY || 0, behavior: 'instant' });
+                Object.entries(state.tableScrolls || {}).forEach(([key, pos]) => {
+                    const [paneId, idxStr] = key.split(':');
+                    const pane = document.getElementById(paneId);
+                    if (!pane) return;
+                    const wraps = pane.querySelectorAll('.table-responsive');
+                    const wrap = wraps[parseInt(idxStr, 10)];
+                    if (wrap) {
+                        wrap.scrollTop = pos.top || 0;
+                        wrap.scrollLeft = pos.left || 0;
+                    }
+                });
+            });
+        }
+
+        function _applyHtmlResponse(htmlText, finalUrl, state, opts) {
+            const options = opts || {};
+            const parser = new DOMParser();
+            const doc = parser.parseFromString(htmlText, 'text/html');
+            const newTabsContent = doc.getElementById('adminTabsContent');
+
+            // Nếu phiên đăng nhập hết hạn (chuyển sang /login), chuyển trang bình thường
+            if (!newTabsContent) {
+                window.location.href = finalUrl || window.location.href;
+                return false;
+            }
+
+            // 1. Hiện các Flash Message từ server qua Top-Center Banner
+            const banners = _extractFlashBanners(doc);
+            let hasDanger = false;
+            if (!options.silent) {
+                banners.forEach(b => {
+                    if (b.tone === 'danger') hasDanger = true;
+                    _showAdminTopBanner(b.msg, b.tone);
+                });
+            }
+
+            // 2. Cập nhật số đếm trên 8 menu chính và sub-nav
+            _syncMenuBadges(doc);
+
+            // 3. Cập nhật nội dung từng tab-pane (bỏ qua #router để không gián đoạn live monitor)
+            let dashboardSwapped = false;
+            newTabsContent.querySelectorAll(':scope > .tab-pane[id]').forEach(newPane => {
+                const pid = newPane.id;
+                if (pid === 'router' && state.activePaneId !== 'router') {
+                    return;
+                }
+                const livePane = document.getElementById(pid);
+                if (livePane) {
+                    livePane.innerHTML = newPane.innerHTML;
+                    if (pid === 'dashboard') dashboardSwapped = true;
+                }
+            });
+
+            // 4. Đồng bộ dữ liệu Checklist Deploy nếu có
+            _syncDeployMapFromDoc(doc);
+
+            // 5. Đóng modal nếu là thao tác từ Modal (và không bị lỗi validation)
+            if (options.closeModals && !hasDanger) {
+                _closeActiveModals();
+            }
+
+            // 6. Khôi phục toàn bộ bộ lọc, từ khóa, subview và vị trí cuộn
+            restoreAdminUIState(state, finalUrl);
+
+            // 7. Làm mới nhanh trạng thái Router trên Dashboard nếu Dashboard vừa cập nhật
+            if (dashboardSwapped && state.activePaneId === 'dashboard' && typeof fetchNetworkStatus === 'function') {
+                fetchNetworkStatus();
+            }
+
+            return !hasDanger;
+        }
+
+        async function fetchAdminUrlAjax(url, opts) {
+            if (_ajaxInFlight) return;
+            _ajaxInFlight = true;
+            const options = opts || {};
+            const state = captureAdminUIState(options);
+            if (!options.silent) _setTopProgress(true);
+            try {
+                const resp = await fetch(url, {
+                    method: 'GET',
+                    credentials: 'same-origin',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                });
+                const htmlText = await resp.text();
+                _applyHtmlResponse(htmlText, resp.url || url, state, { silent: !!options.silent, closeModals: false });
+            } catch (err) {
+                if (!options.silent) {
+                    _showAdminTopBanner('Lỗi kết nối khi cập nhật dữ liệu. Vui lòng thử lại.', 'danger');
+                }
+            } finally {
+                _ajaxInFlight = false;
+                if (!options.silent) _setTopProgress(false);
+            }
+        }
+
+        async function submitAdminFormAjax(form, submitter) {
+            if (!form || _ajaxInFlight) return;
+            if (_shouldSkipForm(form)) {
+                form.submit();
+                return;
+            }
+            _ajaxInFlight = true;
+            const method = (form.getAttribute('method') || 'GET').toUpperCase();
+            const action = form.getAttribute('action') || window.location.href;
+            const isInsideModal = !!form.closest('.modal');
+            const state = captureAdminUIState();
+
+            const btn = submitter || form.querySelector('button[type="submit"], input[type="submit"]');
+            const origBtnDisabled = btn ? btn.disabled : false;
+            const origBtnHtml = (btn && btn.tagName === 'BUTTON') ? btn.innerHTML : null;
+            if (btn) {
+                btn.disabled = true;
+                if (btn.tagName === 'BUTTON' && btn.offsetWidth >= 60) {
+                    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang xử lý...';
+                }
+            }
+            _setTopProgress(true);
+
+            try {
+                let resp;
+                const formData = new FormData(form);
+                if (submitter && submitter.name) {
+                    formData.append(submitter.name, submitter.value || '');
+                }
+
+                if (method === 'GET') {
+                    const targetUrl = new URL(action, window.location.origin);
+                    for (const [k, v] of formData.entries()) {
+                        targetUrl.searchParams.set(k, v);
+                    }
+                    resp = await fetch(targetUrl.toString(), {
+                        method: 'GET',
+                        credentials: 'same-origin',
+                        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                    });
+                } else {
+                    resp = await fetch(action, {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                        body: formData
+                    });
+                }
+
+                const htmlText = await resp.text();
+                const ok = _applyHtmlResponse(htmlText, resp.url || action, state, {
+                    silent: false,
+                    closeModals: isInsideModal
+                });
+
+                // Nếu vừa lưu thành công từ modal Thêm Lịch thì dọn giỏ hàng tạm
+                if (ok && form.id === 'addScheduleForm' && typeof clearAdminScheduleCart === 'function') {
+                    clearAdminScheduleCart();
+                    form.reset();
+                }
+            } catch (err) {
+                _showAdminTopBanner('Lỗi kết nối khi gửi thao tác. Vui lòng thử lại.', 'danger');
+            } finally {
+                _ajaxInFlight = false;
+                _setTopProgress(false);
+                if (btn && document.body.contains(btn)) {
+                    btn.disabled = origBtnDisabled;
+                    if (origBtnHtml !== null) btn.innerHTML = origBtnHtml;
+                }
+            }
+        }
+
+        // Chặn sự kiện submit của toàn bộ form nội bộ trong Admin Panel
+        document.addEventListener('submit', function(event) {
+            if (event.defaultPrevented) return;
+            const form = event.target;
+            if (!form || form.tagName !== 'FORM') return;
+            if (_shouldSkipForm(form)) return;
+            event.preventDefault();
+            submitAdminFormAjax(form, event.submitter || null);
+        });
+
+        // Chặn click trên các link lọc/chuyển tuần/trạng thái nội bộ trong #adminTabsContent
+        document.addEventListener('click', function(event) {
+            if (event.defaultPrevented) return;
+            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+            const link = event.target.closest('a[href]');
+            if (!link || _shouldSkipLink(link)) return;
+            event.preventDefault();
+            fetchAdminUrlAjax(link.href);
+        });
+
+        window.submitAdminFormAjax = submitAdminFormAjax;
+        window.fetchAdminUrlAjax = fetchAdminUrlAjax;
+    })();

@@ -1,0 +1,242 @@
+    <!-- TAB 8: ⏰ QUẢN LÝ LỊCH TRÌNH & CHẤM CÔNG TĂNG CA (OT) -->
+    <div class="tab-pane fade {% if active_tab == 'overtime' %}show active{% endif %}" id="overtime" role="tabpanel">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 mt-2">
+            <div>
+                <h5 class="fw-bold mb-1" style="color: #0F2942;">
+                    <i class="bi bi-clock-history text-primary me-2"></i>Quản Lý Lịch Trình &amp; Chấm Công Tăng Ca (OT)
+                </h5>
+                <p class="text-muted small mb-0">Theo dõi chi tiết số giờ trực, làm ngoài giờ của Nhân viên Trực phòng và Kỹ thuật theo từng tháng.</p>
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <a href="{{ url_for('export_overtime_excel', month=ot_data['selected_month']) }}" class="btn btn-outline-primary btn-sm rounded-pill fw-semibold px-3 shadow-sm">
+                    <i class="bi bi-file-earmark-excel-fill me-1 text-success"></i>Xuất Bảng Chấm Công (.xlsx)
+                </a>
+                <button type="button" class="btn btn-primary btn-sm rounded-pill fw-bold px-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#addOvertimeModal">
+                    <i class="bi bi-plus-circle me-1"></i>Thêm Ca Tăng Ca Mới
+                </button>
+            </div>
+        </div>
+
+        <!-- THANH CÔNG CỤ LỌC THÁNG & TRẠNG THÁI -->
+        <div class="card border-0 shadow-sm rounded-4 p-3 mb-3 bg-white">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                <form method="GET" action="{{ url_for('admin_panel') }}" class="d-flex align-items-center gap-2 m-0">
+                    <input type="hidden" name="tab" value="overtime">
+                    <label class="form-label mb-0 small fw-bold text-muted text-nowrap"><i class="bi bi-calendar-month me-1"></i>Kỳ theo dõi:</label>
+                    <select name="ot_month" class="form-select form-select-sm border rounded-pill fw-bold" style="width: auto;" onchange="submitAdminFormAjax(this.form)">
+                        <option value="all" {% if ot_data['selected_month'] == 'all' %}selected{% endif %}>Toàn bộ thời gian (Tất cả ca)</option>
+                        {% for m in ot_data['available_months'] %}
+                            {% set m_parts = m.split('-') %}
+                            <option value="{{ m }}" {% if ot_data['selected_month'] == m %}selected{% endif %}>
+                                Tháng {{ m_parts[1] }}/{{ m_parts[0] }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </form>
+
+                <div class="d-flex flex-wrap align-items-center gap-1">
+                    <span class="small text-muted me-1 fw-semibold d-none d-sm-inline">Lọc trạng thái:</span>
+                    <a href="{{ url_for('admin_panel', tab='overtime', ot_month=ot_data['selected_month'], ot_status='all') }}" 
+                       class="schedule-filter-pill {% if ot_data['selected_status'] == 'all' %}active-all{% endif %}">
+                        Tất cả ({{ ot_data['records']|length }})
+                    </a>
+                    <a href="{{ url_for('admin_panel', tab='overtime', ot_month=ot_data['selected_month'], ot_status='Completed') }}" 
+                       class="schedule-filter-pill {% if ot_data['selected_status'] == 'Completed' %}active-open{% endif %}">
+                        <i class="bi bi-check-circle-fill text-success me-1"></i>Đã làm ({{ ot_data['completed_count'] }})
+                    </a>
+                    <a href="{{ url_for('admin_panel', tab='overtime', ot_month=ot_data['selected_month'], ot_status='Pending') }}" 
+                       class="schedule-filter-pill {% if ot_data['selected_status'] == 'Pending' %}active-all{% endif %}">
+                        <i class="bi bi-hourglass-split text-warning me-1"></i>Chưa tới hạn ({{ ot_data['pending_count'] }})
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- 4 THẺ CHỈ SỐ NHANH (KPIs) -->
+        <div class="row g-2 g-md-3 mb-3">
+            <div class="col-6 col-lg-3">
+                <div class="dash-kpi-card" style="border-left: 4px solid #0D9488;">
+                    <div class="dash-kpi-title">TỔNG SỐ GIỜ OT</div>
+                    <div class="dash-kpi-val text-primary">{{ ot_data['total_hours'] }}<span class="fs-6 fw-semibold text-muted"> giờ</span></div>
+                    <div class="dash-kpi-sub">Kỳ theo dõi: {% if ot_data['selected_month'] == 'all' %}Tất cả{% else %}Tháng {{ ot_data['selected_month'] }}{% endif %}</div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="dash-kpi-card" style="border-left: 4px solid #10b981;">
+                    <div class="dash-kpi-title">ĐÃ HOÀN THÀNH (ĐÃ LÀM)</div>
+                    <div class="dash-kpi-val text-success">{{ ot_data['completed_hours'] }}<span class="fs-6 fw-semibold text-muted"> giờ</span></div>
+                    <div class="dash-kpi-sub">{{ ot_data['completed_count'] }} ca đã hoàn thành công việc</div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="dash-kpi-card" style="border-left: 4px solid #f59e0b;">
+                    <div class="dash-kpi-title">CHƯA TỚI HẠN / ĐANG CHỜ</div>
+                    <div class="dash-kpi-val text-warning">{{ ot_data['pending_count'] }} <span class="fs-6 fw-semibold text-dark">ca</span></div>
+                    <div class="dash-kpi-sub">Lịch trực / làm bù dự kiến</div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="dash-kpi-card" style="border-left: 4px solid #0F2942;">
+                    <div class="dash-kpi-title">SỐ NHÂN SỰ CÓ CA OT</div>
+                    <div class="dash-kpi-val" style="color: #0F2942;">{{ ot_data['staff_count'] }} <span class="fs-6 fw-semibold text-muted">người</span></div>
+                    <div class="dash-kpi-sub">Trực phòng &amp; Kỹ thuật</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- BẢNG DANH SÁCH CA TĂNG CA (DESKTOP) -->
+        <div class="card border-0 shadow-sm rounded-4 overflow-hidden bg-white d-none d-lg-block mb-4">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead style="background-color: #F8FAFC;">
+                        <tr>
+                            <th class="ps-3 text-muted small fw-bold" style="width: 14%;">NGÀY TĂNG CA</th>
+                            <th class="text-muted small fw-bold" style="width: 18%;">NHÂN SỰ</th>
+                            <th class="text-muted small fw-bold" style="width: 18%;">BỘ PHẬN / VỊ TRÍ</th>
+                            <th class="text-muted small fw-bold" style="width: 15%;">KHUNG GIỜ &amp; SỐ GIỜ</th>
+                            <th class="text-muted small fw-bold" style="width: 18%;">NỘI DUNG / LÝ DO TĂNG CA</th>
+                            <th class="text-center text-muted small fw-bold" style="width: 10%;">TRẠNG THÁI</th>
+                            <th class="text-center text-muted small fw-bold pe-3" style="width: 7%;">THAO TÁC</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% if ot_data['records']|length == 0 %}
+                        <tr>
+                            <td colspan="7" class="text-center py-5 text-muted">
+                                <i class="bi bi-inbox fs-1 d-block mb-2 text-secondary opacity-50"></i>
+                                Chưa có dữ liệu tăng ca nào trong kỳ này. Bấm <strong>"Thêm Ca Tăng Ca Mới"</strong> để ghi nhận lịch trình.
+                            </td>
+                        </tr>
+                        {% endif %}
+                        {% for r in ot_data['records'] %}
+                        <tr>
+                            <td class="ps-3">
+                                <div class="fw-bold text-dark">
+                                    {% if r['ot_date'] and '-' in r['ot_date'] and r['ot_date']|length == 10 %}
+                                        {% set dp = r['ot_date'].split('-') %}
+                                        {{ dp[2] }}/{{ dp[1] }}/{{ dp[0] }}
+                                    {% else %}
+                                        {{ r['ot_date'] }}
+                                    {% endif %}
+                                </div>
+                                <small class="text-muted">
+                                    Ghi nhận: {{ r['created_at'] | vn_datetime if r['created_at'] else '' }}
+                                </small>
+                            </td>
+                            <td>
+                                <div class="d-flex align-items-center">
+                                    <div class="rounded-circle d-flex align-items-center justify-content-center text-white fw-bold me-2" 
+                                         style="width: 32px; height: 32px; background-color: #0F2942; font-size: 0.8rem;">
+                                        {{ r['staff_name'][:1]|upper }}
+                                    </div>
+                                    <div>
+                                        <div class="fw-bold text-dark">{{ r['staff_name'] }}</div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td>
+                                {% if 'trực' in r['role']|lower %}
+                                    <span class="badge rounded-pill fw-semibold px-2 py-1" style="background-color: #F0FDFA; color: #0D9488; border: 1px solid #99F6E4;">
+                                        {{ r['role'] }}
+                                    </span>
+                                {% elif 'kỹ thuật' in r['role']|lower or 'kt' in r['role']|lower %}
+                                    <span class="badge rounded-pill fw-semibold px-2 py-1 bg-warning bg-opacity-10 text-dark border border-warning border-opacity-25">
+                                        {{ r['role'] }}
+                                    </span>
+                                {% else %}
+                                    <span class="badge bg-light text-secondary rounded-pill fw-semibold px-2 py-1 border">
+                                        {{ r['role'] }}
+                                    </span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <div class="fw-bold text-primary">{{ r['hours'] }} giờ</div>
+                                {% if r['start_time'] and r['end_time'] %}
+                                    <small class="text-muted">{{ r['start_time'] }} - {{ r['end_time'] }}</small>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <div class="text-dark small" style="max-width: 280px; word-wrap: break-word;">
+                                    {{ r['purpose'] or 'Không có ghi chú' }}
+                                </div>
+                            </td>
+                            <td class="text-center">
+                                <form method="POST" action="{{ url_for('toggle_overtime_status', ot_id=r['id'], ot_month=ot_data['selected_month']) }}" class="m-0">
+                                    <select name="status"
+                                            class="form-select form-select-sm rounded-pill fw-bold shadow-none mx-auto"
+                                            style="font-size: 0.75rem; min-width: 126px; cursor: pointer; {% if r['status'] == 'Completed' %}background-color: #DCFCE7; color: #15803D; border-color: #86EFAC;{% else %}background-color: #FEF3C7; color: #B45309; border-color: #FDE68A;{% endif %}"
+                                            onchange="submitAdminFormAjax(this.form)">
+                                        <option value="Pending" {% if r['status'] != 'Completed' %}selected{% endif %}>Chưa tới hạn</option>
+                                        <option value="Completed" {% if r['status'] == 'Completed' %}selected{% endif %}>Đã làm</option>
+                                    </select>
+                                </form>
+                            </td>
+                            <td class="text-center pe-3">
+                                <form method="POST" action="{{ url_for('delete_overtime', ot_id=r['id'], ot_month=ot_data['selected_month']) }}" class="m-0 d-inline" onsubmit="return confirm('Bạn có chắc muốn xóa ca tăng ca của {{ r['staff_name'] }} vào ngày {{ r['ot_date'] }}?');">
+                                    <button type="submit" class="btn btn-outline-danger btn-sm rounded-2 py-1 px-2 fw-semibold" style="font-size: 0.74rem;" title="Xóa">
+                                        Xóa
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- DANH SÁCH THẺ TRÊN MOBILE -->
+        <div class="d-lg-none">
+            {% if ot_data['records']|length == 0 %}
+                <div class="card p-4 text-center text-muted border-0 shadow-sm rounded-4 mb-3">
+                    <i class="bi bi-inbox fs-1 d-block mb-2 text-secondary opacity-50"></i>
+                    Chưa có dữ liệu tăng ca nào trong kỳ này.
+                </div>
+            {% endif %}
+            {% for r in ot_data['records'] %}
+            <div class="mobile-action-card">
+                <div class="d-flex justify-content-between align-items-start mb-2">
+                    <div>
+                        <span class="fw-bold text-dark fs-6">{{ r['staff_name'] }}</span>
+                        <div class="small text-muted">{{ r['ot_date'] }}</div>
+                    </div>
+                    <div>
+                        {% if r['status'] == 'Completed' %}
+                            <span class="badge bg-success rounded-pill px-2 py-1">Đã làm</span>
+                        {% else %}
+                            <span class="badge bg-warning text-dark rounded-pill px-2 py-1">Chưa tới hạn</span>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="mobile-action-meta mb-2">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span><strong>Bộ phận:</strong> {{ r['role'] }}</span>
+                        <span class="fw-bold text-primary">{{ r['hours'] }} giờ</span>
+                    </div>
+                    {% if r['start_time'] and r['end_time'] %}
+                        <div><strong>Khung giờ:</strong> {{ r['start_time'] }} - {{ r['end_time'] }}</div>
+                    {% endif %}
+                    <div class="text-secondary small mt-1 preserve-newlines"><strong>Nội dung:</strong> {{ r['purpose'] or 'Không có' }}</div>
+                </div>
+                <div class="d-flex justify-content-between align-items-center pt-2 border-top gap-2">
+                    <form method="POST" action="{{ url_for('toggle_overtime_status', ot_id=r['id'], ot_month=ot_data['selected_month']) }}" class="m-0 flex-grow-1">
+                        <select name="status"
+                                class="form-select form-select-sm rounded-pill fw-bold shadow-none w-100"
+                                style="font-size: 0.76rem; cursor: pointer; {% if r['status'] == 'Completed' %}background-color: #DCFCE7; color: #15803D; border-color: #86EFAC;{% else %}background-color: #FEF3C7; color: #B45309; border-color: #FDE68A;{% endif %}"
+                                onchange="submitAdminFormAjax(this.form)">
+                            <option value="Pending" {% if r['status'] != 'Completed' %}selected{% endif %}>Chưa tới hạn</option>
+                            <option value="Completed" {% if r['status'] == 'Completed' %}selected{% endif %}>Đã làm</option>
+                        </select>
+                    </form>
+                    <form method="POST" action="{{ url_for('delete_overtime', ot_id=r['id'], ot_month=ot_data['selected_month']) }}" class="m-0" onsubmit="return confirm('Bạn có chắc muốn xóa?');">
+                        <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill px-3">
+                            Xóa
+                        </button>
+                    </form>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- ========================================== -->

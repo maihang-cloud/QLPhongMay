@@ -1,0 +1,134 @@
+    <!-- TAB BÁO CÁO & THỐNG KÊ (TẬP TRUNG TOÀN BỘ BÁO CÁO EXCEL / WORD & CẤU HÌNH 4 CA) -->
+    <div class="tab-pane fade {% if active_tab == 'reports' %}show active{% endif %} admin-wrapper-font" id="reports" role="tabpanel">
+        <div class="row g-3 mb-3">
+            <!-- Khối 1: Báo cáo Tần suất Sử dụng PC (Đề xuất chuyển phòng lý thuyết) -->
+            <div class="col-12 col-lg-7">
+                <div class="dash-section-card h-100">
+                    <h6 class="fw-bold mb-1"><i class="bi bi-pc-display-horizontal text-primary me-1"></i>1. Báo cáo Tần suất Sử dụng PC &amp; Đề xuất Chuyển phòng Lý thuyết</h6>
+                    <p class="text-muted small mb-3">Thống kê độc lập theo từng <strong>Mã lớp học</strong> (chuẩn 40 PC/ca, tự động bỏ ca trống và gộp môn học cả buổi).</p>
+                    <div class="d-flex flex-wrap gap-2 mb-3">
+                        <a href="{{ url_for('export_usage_report', mode='week') }}" class="btn btn-success fw-bold px-3">
+                            <i class="bi bi-file-earmark-excel me-1"></i>Xuất Báo cáo Tuần
+                        </a>
+                        <a href="{{ url_for('export_usage_report', mode='month') }}" class="btn btn-primary fw-bold px-3">
+                            <i class="bi bi-file-earmark-excel me-1"></i>Xuất Báo cáo Tháng
+                        </a>
+                        <a href="{{ url_for('export_usage_report', mode='semester') }}" class="btn btn-outline-info fw-bold px-3">
+                            <i class="bi bi-file-earmark-excel me-1"></i>Xuất Báo cáo Học kỳ
+                        </a>
+                    </div>
+                    <hr class="my-3">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div class="small text-muted">
+                            <i class="bi bi-clock text-primary me-1"></i><strong>Khung giờ 4 Ca hiện tại:</strong>
+                            {% for slot in [1, 2, 3, 4] %}
+                                <span class="badge bg-secondary-subtle text-body border ms-1" style="font-variant-numeric: tabular-nums;">Ca {{ slot }}: {{ dashboard_stats['ca_times'][slot]['start'] }}–{{ dashboard_stats['ca_times'][slot]['end'] }}</span>
+                            {% endfor %}
+                        </div>
+                        <a href="{{ url_for('admin_panel', tab='settings') }}#card-ca-time-config" class="btn btn-sm btn-outline-secondary fw-semibold">
+                            <i class="bi bi-sliders me-1"></i>Chỉnh sửa tại Cấu hình
+                        </a>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Khối 2: Bộ 5 Báo cáo Word Cả Năm Học (Chuẩn Phòng QTTB - CSLT) + Chốt sổ Snapshot -->
+            <div class="col-12 col-lg-5">
+                {% set default_ay = '2026-2027' %}
+                {% set snaps_cur = semester_snapshots.get(default_ay, {}) if semester_snapshots else {} %}
+                <div class="dash-section-card h-100 d-flex flex-column justify-content-between">
+                    <div>
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                            <h6 class="fw-bold mb-0"><i class="bi bi-journal-text text-teal me-1"></i>2. Bộ 5 Báo cáo Word Cả Năm Học (Chuẩn CSLT)</h6>
+                            <select id="annualReportYearSelect" class="form-select form-select-sm fw-bold" style="width: auto;" onchange="syncAnnualReportYear(this.value)">
+                                <option value="2025-2026">Năm học 2025-2026</option>
+                                <option value="2026-2027" selected>Năm học 2026-2027</option>
+                                <option value="2027-2028">Năm học 2027-2028</option>
+                            </select>
+                        </div>
+                        <p class="text-muted mb-2" style="font-size: 0.74rem;">
+                            Lịch thi ngắn hạn (1 ngày) tự động tách khỏi tần suất <code>X/24</code> để không tràn ca. Nhớ bấm <strong>Chốt sổ HK1</strong> trước khi xóa TKB HK1 chuyển sang HK2.
+                        </p>
+
+                        <!-- HÀNG 1: HỌC KỲ 1 -->
+                        <div class="p-2.5 rounded-3 border bg-light mb-2">
+                            <div class="d-flex justify-content-between align-items-center mb-1.5">
+                                <span class="fw-bold small text-dark"><i class="bi bi-1-circle-fill text-primary me-1"></i>Học kỳ 1</span>
+                                {% if snaps_cur.get('HK1') %}
+                                    <span class="badge bg-success bg-opacity-10 text-success border border-success" style="font-size: 0.68rem;">Đã chốt: {{ snaps_cur['HK1']['summary'] }}</span>
+                                {% else %}
+                                    <span class="badge bg-secondary bg-opacity-10 text-secondary border" style="font-size: 0.68rem;">Chưa chốt sổ</span>
+                                {% endif %}
+                            </div>
+                            <div class="d-flex flex-wrap gap-1.5">
+                                <a data-ay-base="{{ url_for('export_start_semester_word', semester='HK1') }}" href="{{ url_for('export_start_semester_word', semester='HK1', academic_year=default_ay) }}" class="btn btn-outline-primary btn-sm fw-bold flex-grow-1 js-ay-link" style="font-size: 0.75rem;" data-no-ajax="true">
+                                    <i class="bi bi-file-earmark-word me-1"></i>Đầu HK1
+                                </a>
+                                <a data-ay-base="{{ url_for('export_end_semester_word', semester='HK1') }}" href="{{ url_for('export_end_semester_word', semester='HK1', academic_year=default_ay) }}" class="btn btn-primary btn-sm fw-bold flex-grow-1 js-ay-link" style="font-size: 0.75rem;" data-no-ajax="true">
+                                    <i class="bi bi-file-earmark-word me-1"></i>Cuối HK1
+                                </a>
+                                <form action="{{ url_for('snapshot_semester') }}" method="POST" class="m-0">
+                                    <input type="hidden" name="academic_year" class="js-ay-input" value="{{ default_ay }}">
+                                    <input type="hidden" name="semester" value="HK1">
+                                    <button type="submit" class="btn btn-warning btn-sm fw-bold text-nowrap" style="font-size: 0.75rem;" title="Lưu số liệu HK1 vào DB trước khi xóa TKB để nhập HK2">
+                                        <i class="bi bi-bookmark-check-fill me-1"></i>Chốt sổ HK1
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+
+                        <!-- HÀNG 2: HỌC KỲ 2 -->
+                        <div class="p-2.5 rounded-3 border bg-light mb-2">
+                            <div class="d-flex justify-content-between align-items-center mb-1.5">
+                                <span class="fw-bold small text-dark"><i class="bi bi-2-circle-fill text-success me-1"></i>Học kỳ 2</span>
+                                {% if snaps_cur.get('HK2') %}
+                                    <span class="badge bg-success bg-opacity-10 text-success border border-success" style="font-size: 0.68rem;">Đã chốt: {{ snaps_cur['HK2']['summary'] }}</span>
+                                {% else %}
+                                    <span class="badge bg-secondary bg-opacity-10 text-secondary border" style="font-size: 0.68rem;">Chưa chốt sổ</span>
+                                {% endif %}
+                            </div>
+                            <div class="d-flex flex-wrap gap-1.5">
+                                <a data-ay-base="{{ url_for('export_start_semester_word', semester='HK2') }}" href="{{ url_for('export_start_semester_word', semester='HK2', academic_year=default_ay) }}" class="btn btn-outline-success btn-sm fw-bold flex-grow-1 js-ay-link" style="font-size: 0.75rem;" data-no-ajax="true">
+                                    <i class="bi bi-file-earmark-word me-1"></i>Đầu HK2
+                                </a>
+                                <a data-ay-base="{{ url_for('export_end_semester_word', semester='HK2') }}" href="{{ url_for('export_end_semester_word', semester='HK2', academic_year=default_ay) }}" class="btn btn-success btn-sm fw-bold flex-grow-1 js-ay-link" style="font-size: 0.75rem;" data-no-ajax="true">
+                                    <i class="bi bi-file-earmark-word me-1"></i>Cuối HK2
+                                </a>
+                                <form action="{{ url_for('snapshot_semester') }}" method="POST" class="m-0">
+                                    <input type="hidden" name="academic_year" class="js-ay-input" value="{{ default_ay }}">
+                                    <input type="hidden" name="semester" value="HK2">
+                                    <button type="submit" class="btn btn-warning btn-sm fw-bold text-nowrap" style="font-size: 0.75rem;" title="Lưu số liệu HK2 vào DB để tổng kết cả năm">
+                                        <i class="bi bi-bookmark-check-fill me-1"></i>Chốt sổ HK2
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+
+                        <!-- HÀNG 3: TỔNG KẾT CẢ NĂM HỌC (HK1 + HK2) -->
+                        <div class="d-grid mb-2">
+                            <a data-ay-base="{{ url_for('export_annual_summary_word') }}" href="{{ url_for('export_annual_summary_word', academic_year=default_ay) }}" class="btn btn-dark btn-sm fw-bold py-2 js-ay-link" style="background-color: #0F2942; border-color: #0F2942;" data-no-ajax="true">
+                                <i class="bi bi-award-fill text-warning me-1"></i>Xuất Báo cáo TỔNG KẾT CẢ NĂM (HK1 + HK2) (.docx)
+                            </a>
+                        </div>
+
+                        <div class="text-end">
+                            <button type="button" class="btn btn-link btn-sm text-decoration-none p-0 fw-semibold" style="font-size: 0.75rem;" data-bs-toggle="modal" data-bs-target="#exportReportModal">
+                                <i class="bi bi-file-earmark-spreadsheet me-1"></i>Phụ lục Excel Học kỳ / Báo cáo theo Tháng &rarr;
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <script>
+                function syncAnnualReportYear(ay) {
+                    document.querySelectorAll('.js-ay-input').forEach(el => { el.value = ay; });
+                    document.querySelectorAll('.js-ay-link').forEach(a => {
+                        const base = a.getAttribute('data-ay-base') || a.href;
+                        const sep = base.includes('?') ? '&' : '?';
+                        a.href = base + sep + 'academic_year=' + encodeURIComponent(ay);
+                    });
+                }
+                </script>
+            </div>
+        </div>
+    </div>
+

@@ -1,6 +1,7 @@
-from flask import Flask, render_template, request, redirect, url_for, session, flash, jsonify, send_file, Response
+from flask import Flask, render_template, request, redirect, url_for, session, flash, jsonify, send_file, Response, abort
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.utils import secure_filename
+from werkzeug.security import generate_password_hash, check_password_hash
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
@@ -15,6 +16,7 @@ from report_exporter import (
     filter_schedules_for_report
 )
 from timezone_utils import (
+    get_vn_now,
     get_vn_today,
     get_vn_now_str,
     get_vn_now_iso,
@@ -28,7 +30,8 @@ from monthly_report_generator import (
 from usage_report_generator import (
     get_ca_time_config,
     record_room_ca_session_sample,
-    get_live_room_session_summary
+    get_live_room_session_summary,
+    build_usage_excel_report
 )
 from grandstream_router_monitor import (
     poll_all_routers_concurrently,
@@ -38,18 +41,11 @@ from grandstream_router_monitor import (
     DEFAULT_ROOM_MODELS,
     DEFAULT_LAN_SUBNETS
 )
-from functools import wraps
-from email.mime.multipart import MIMEMultipart
-from email.mime.text import MIMEText
-from email.header import Header
-from email.utils import formataddr
-import html as html_lib
 import pandas as pd
 import urllib.request
 import urllib.parse
 import threading
 import datetime
-import smtplib
 import secrets
 import time
 import json
@@ -87,235 +83,55 @@ for _sec_file in _possible_secret_files:
             pass
     if GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET:
         break
-
-# Khai báo Super Admin mặc định (Toàn quyền quản trị)
-SUPER_ADMIN_EMAIL = "mlhang@hcmus.edu.vn"
-ADMIN_EMAILS = [
-    SUPER_ADMIN_EMAIL
-]
-
-# Tùy chọn: Giới hạn tên miền email được phép đăng nhập (Để danh sách rỗng [] nếu cho phép mọi tài khoản Google)
-ALLOWED_EMAIL_DOMAINS = ["hcmus.edu.vn", "gmail.com"]
-
-
-def get_current_user_email():
-    """Lấy email người dùng đã xác thực từ Flask Session."""
-    return session.get("user_email", "")
-
-
-def get_current_user_name():
-    """Lấy tên hiển thị của người dùng đã xác thực từ Flask Session."""
-    email = get_current_user_email()
-    name = session.get("user_name", "")
-    if not name and email:
-        return email.split("@")[0]
-    return name
-
-
-def get_admin_permissions_list(conn=None):
-    """Lấy danh sách toàn bộ tài khoản phân quyền trong bảng admin_permissions."""
-    close_after = False
-    if conn is None:
-        conn = get_db_connection()
-        close_after = True
-    try:
-        rows = conn.execute(
-            "SELECT * FROM admin_permissions ORDER BY CASE role WHEN 'super_admin' THEN 0 ELSE 1 END, id ASC"
-        ).fetchall()
-    except Exception:
-        rows = []
-    if close_after:
-        conn.close()
-    return rows
-
-
-def get_user_admin_role(email=None, conn=None):
-    """Xác định vai trò quản trị của email:
-    - 'super_admin': Toàn quyền (mlhang@hcmus.edu.vn)
-    - 'contributor': Quyền chỉ xem (Read-only) do Super Admin cấp trong bảng admin_permissions
-    - None: Người dùng bình thường (không có quyền vào trang Quản trị)
-    """
-    target_email = (email if email is not None else get_current_user_email() or '').strip().lower()
-    if not target_email:
-        return None
-    if target_email == SUPER_ADMIN_EMAIL.lower():
-        return 'super_admin'
-
-    close_after = False
-    if conn is None:
-        conn = get_db_connection()
-        close_after = True
-    try:
-        row = conn.execute(
-            "SELECT role FROM admin_permissions WHERE LOWER(email) = LOWER(?)",
-            (target_email,)
-        ).fetchone()
-    except Exception:
-        row = None
-    if close_after:
-        conn.close()
-
-    if row and row['role'] in ('super_admin', 'contributor'):
-        return row['role']
-    return None
-
-
-def get_all_admin_emails(conn=None):
-    """Trả về danh sách các email có quyền truy cập Admin Panel (gồm Super Admin + Contributors)."""
-    rows = get_admin_permissions_list(conn=conn)
-    emails = [SUPER_ADMIN_EMAIL.lower()]
-    for r in rows:
-        em = (r['email'] or '').strip().lower()
-        if em and em not in emails:
-            emails.append(em)
-    return emails
-
-
-DEFAULT_TEACHER_PASSCODE = "QttB@2026"
-RATE_LIMIT_MAX_REQUESTS = 2
-RATE_LIMIT_WINDOW_SECONDS = 60
-
-
-def is_user_blocked(email=None, conn=None):
-    """Kiểm tra tài khoản email có nằm trong danh sách bị khóa vĩnh viễn (Block User) hay không."""
-    target_email = (email if email is not None else get_current_user_email() or '').strip().lower()
-    if not target_email:
-        return False
-    if target_email in get_all_admin_emails(conn=conn):
-        return False
-
-    close_after = False
-    if conn is None:
-        conn = get_db_connection()
-        close_after = True
-    row = conn.execute("SELECT id FROM blocked_users WHERE LOWER(email) = LOWER(?)", (target_email,)).fetchone()
-    if close_after:
-        conn.close()
-    return bool(row)
-
-
-def check_submission_rate_limit(email=None, conn=None):
-    """Giới hạn tốc độ gửi (Rate Limiting): Mỗi tài khoản chỉ được gửi tối đa 2 đơn trong vòng 1 phút (60 giây).
-    Trả về (allowed: bool, retry_after_seconds: int).
-    """
-    target_email = (email if email is not None else get_current_user_email() or '').strip().lower()
-    if not target_email:
-        return False, RATE_LIMIT_WINDOW_SECONDS
-
-    now_ts = time.time()
-    cutoff_ts = now_ts - RATE_LIMIT_WINDOW_SECONDS
-
-    close_after = False
-    if conn is None:
-        conn = get_db_connection()
-        close_after = True
-
-    # Dọn dẹp các log cũ quá 60 giây
-    conn.execute("DELETE FROM submission_rate_logs WHERE created_ts < ?", (cutoff_ts,))
-    conn.commit()
-
-    rows = conn.execute(
-        "SELECT created_ts FROM submission_rate_logs WHERE LOWER(email) = LOWER(?) AND created_ts >= ? ORDER BY created_ts ASC",
-        (target_email, cutoff_ts)
-    ).fetchall()
-
-    if close_after:
-        conn.close()
-
-    if len(rows) >= RATE_LIMIT_MAX_REQUESTS:
-        oldest_ts = float(rows[0]['created_ts'])
-        retry_after = max(1, int(round((oldest_ts + RATE_LIMIT_WINDOW_SECONDS) - now_ts)))
-        return False, retry_after
-
-    return True, 0
-
-
-def record_submission_rate_log(email=None, action_type='submit', conn=None):
-    """Ghi nhận 1 lượt gửi đơn vào bảng kiểm soát tần suất (Rate Limiting)."""
-    target_email = (email if email is not None else get_current_user_email() or '').strip().lower()
-    if not target_email:
-        return
-    close_after = False
-    if conn is None:
-        conn = get_db_connection()
-        close_after = True
-    conn.execute(
-        "INSERT INTO submission_rate_logs (email, action_type, created_ts) VALUES (?, ?, ?)",
-        (target_email, action_type, time.time())
-    )
-    if close_after:
-        conn.commit()
-        conn.close()
-
-
-def get_teacher_passcode(conn=None):
-    """Lấy mã passcode nội bộ dành cho Thầy/Cô dùng Gmail cá nhân."""
-    close_after = False
-    if conn is None:
-        conn = get_db_connection()
-        close_after = True
-    row = conn.execute("SELECT value FROM system_settings WHERE key = 'teacher_passcode'").fetchone()
-    if close_after:
-        conn.close()
-    return row['value'] if (row and row['value']) else DEFAULT_TEACHER_PASSCODE
-
-
-def get_booking_status_config(conn=None):
-    """Lấy cấu hình trạng thái Khóa / Mở cổng Đăng ký mượn phòng từ bảng system_settings."""
-    close_after = False
-    if conn is None:
-        conn = get_db_connection()
-        close_after = True
-    try:
-        rows = conn.execute(
-            "SELECT key, value FROM system_settings WHERE key IN ('booking_enabled', 'booking_disabled_notice')"
-        ).fetchall()
-    except Exception:
-        rows = []
-    if close_after:
-        conn.close()
-
-    cfg = {
-        'enabled': True,
-        'notice': 'Hệ thống đang tạm khóa đăng ký mượn phòng để Quản trị viên sắp xếp Thời khóa biểu. Quý Thầy/Cô vui lòng quay lại sau!'
-    }
-    for r in rows:
-        k = str(r['key']).strip()
-        v = str(r['value']).strip() if r['value'] is not None else ''
-        if k == 'booking_enabled':
-            cfg['enabled'] = (v != '0')
-        elif k == 'booking_disabled_notice':
-            if v:
-                cfg['notice'] = v
-    return cfg
-
-
-def is_current_user_verified(conn=None):
-    """Kiểm tra tài khoản hiện tại đã được xác thực tư cách Giảng viên hay chưa.
-    - Tài khoản @hcmus.edu.vn hoặc có quyền Quản trị (Super Admin / Contributor): Tự động hợp lệ (Trusted).
-    - Tài khoản @gmail.com hoặc domain khác: Phải có trong bảng verified_users (đã nhập Passcode).
-    """
-    email = get_current_user_email()
-    if not email:
-        return False
-    if get_user_admin_role(email, conn=conn) in ('super_admin', 'contributor'):
-        return True
-    domain = email.split('@')[-1].lower()
-    if domain == 'hcmus.edu.vn':
-        return True
-
-    close_after = False
-    if conn is None:
-        conn = get_db_connection()
-        close_after = True
-    row = conn.execute("SELECT id FROM verified_users WHERE LOWER(email) = LOWER(?)", (email,)).fetchone()
-    if close_after:
-        conn.close()
-
-    is_ver = bool(row)
-    session['is_verified'] = is_ver
-    return is_ver
-
+from services.auth_service import (
+    SUPER_ADMIN_EMAIL,
+    ADMIN_EMAILS,
+    ALLOWED_EMAIL_DOMAINS,
+    DEFAULT_TEACHER_PASSCODE,
+    RATE_LIMIT_MAX_REQUESTS,
+    RATE_LIMIT_WINDOW_SECONDS,
+    LOCAL_ADMIN_MAX_ATTEMPTS,
+    LOCAL_ADMIN_LOCKOUT_SECONDS,
+    _RESERVED_LOCAL_PATHS,
+    get_current_user_email,
+    get_current_user_name,
+    get_admin_permissions_list,
+    get_user_admin_role,
+    get_all_admin_emails,
+    sanitize_local_admin_path,
+    get_local_admin_config,
+    is_safe_redirect_url,
+    _check_local_admin_rate_limit,
+    _record_local_admin_failure,
+    _clear_local_admin_failures,
+    is_user_blocked,
+    check_submission_rate_limit,
+    record_submission_rate_log,
+    get_teacher_passcode,
+    get_booking_status_config,
+    is_current_user_verified,
+    login_required,
+    admin_required,
+)
+from services.email_service import (
+    get_email_settings,
+    send_smtp_email_sync,
+    build_request_notification_email,
+    notify_user_on_status_change,
+    build_admin_alert_email,
+    notify_admin_on_new_request,
+)
+from services.schedule_service import (
+    normalize_study_period_str,
+    normalize_room_code,
+    parse_cancellation_period_range,
+    find_approved_cancellation_for_schedule,
+    extract_exam_time_range,
+    enrich_schedule_row,
+    get_detailed_free_slots_data,
+    is_pending_request_active_on_date,
+    check_room_slot_availability,
+)
 
 @app.before_request
 def enforce_blocked_users():
@@ -395,79 +211,6 @@ def jinja_vn_weekday(date_val):
     return get_vn_weekday_label(date_val)
 
 
-def login_required(f):
-    """Yêu cầu đăng nhập Google trước khi thực hiện thao tác.
-    Đồng thời kiểm tra tài khoản bị khóa và yêu cầu tài khoản (@gmail.com) xác minh Mã Passcode Giảng viên."""
-    @wraps(f)
-    def decorated_function(*args, **kwargs):
-        email = get_current_user_email()
-        if not email:
-            if request.is_json or request.path.startswith('/submit_bulk_booking'):
-                return jsonify({'success': False, 'message': 'Vui lòng đăng nhập bằng tài khoản Google trước khi gửi yêu cầu.'}), 401
-            flash("Vui lòng đăng nhập bằng tài khoản Google để tiếp tục.", "warning")
-            return redirect(url_for('login_page', next=request.url))
-
-        # Kiểm tra tài khoản có bị khóa vĩnh viễn hay không
-        if is_user_blocked(email):
-            session.clear()
-            msg = f"Tài khoản ({email}) đã bị Quản trị viên khóa quyền truy cập hệ thống."
-            if request.is_json or request.path.startswith('/submit_bulk_booking'):
-                return jsonify({'success': False, 'blocked': True, 'message': msg}), 403
-            flash(msg, "danger")
-            return redirect(url_for('login_page'))
-
-        # Kiểm tra xác thực Giảng viên đối với tài khoản Gmail cá nhân
-        if not is_current_user_verified():
-            if request.is_json or request.path.startswith('/submit_bulk_booking'):
-                return jsonify({
-                    'success': False,
-                    'require_verification': True,
-                    'message': 'Tài khoản cá nhân chưa xác minh Mã Passcode Giảng viên. Vui lòng xác minh để tiếp tục.'
-                }), 403
-            flash("Tài khoản Gmail của Quý Thầy/Cô cần xác minh Mã Passcode Giảng viên trước khi thực hiện thao tác.", "warning")
-            return redirect(url_for('verify_passcode_page', next=request.url))
-
-        return f(*args, **kwargs)
-    return decorated_function
-
-
-def admin_required(f):
-    """Kiểm tra quyền truy cập Quản trị (Super Admin & Contributor):
-    - Cho phép cả Super Admin và Contributor xem giao diện Admin Panel, tra cứu và tải file báo cáo (GET / ping).
-    - Nếu là Contributor (chỉ có quyền Xem), chặn mọi thao tác chỉnh sửa / duyệt / xóa / thêm / cấu hình.
-    """
-    @wraps(f)
-    def decorated_function(*args, **kwargs):
-        user_email = get_current_user_email()
-        if not user_email:
-            flash("Vui lòng đăng nhập bằng tài khoản Google Quản trị viên.", "warning")
-            return redirect(url_for('login_page', next=request.url))
-
-        role = get_user_admin_role(user_email)
-        if role not in ('super_admin', 'contributor'):
-            flash(f"Bạn không có quyền truy cập trang Quản trị! (Tài khoản hiện tại: {user_email})", "danger")
-            return redirect(url_for('home_page'))
-
-        # Nếu là Contributor (Chỉ xem): chỉ cho phép xem trang, xem trạng thái mạng và xuất báo cáo Excel
-        readonly_allowed_endpoints = {
-            'admin_panel',
-            'api_network_status',
-            'admin_network_ping_now',
-            'export_semester_report',
-            'export_monthly_report_excel',
-            'export_monthly_report_word',
-            'export_overtime_excel',
-            'export_worklog_excel'
-        }
-        if role == 'contributor' and (request.method == 'POST' and request.endpoint not in readonly_allowed_endpoints):
-            msg = "Tài khoản Contributor chỉ có quyền XEM dữ liệu, không có quyền thực hiện thao tác thêm, sửa, duyệt hoặc xóa!"
-            if request.is_json or request.path.startswith('/api/') or request.headers.get('X-Requested-With') == 'XMLHttpRequest':
-                return jsonify({'success': False, 'readonly': True, 'message': msg}), 403
-            flash(f"{msg}", "warning")
-            return redirect(request.referrer or url_for('admin_panel'))
-
-        return f(*args, **kwargs)
-    return decorated_function
 
 
 # Thiết lập secret_key bảo mật từ biến môi trường / .env để mã hóa session
@@ -484,562 +227,6 @@ with app.app_context():
     init_db()
 
 
-# ==========================================
-# HỆ THỐNG GỬI EMAIL THÔNG BÁO KẾT QUẢ TỰ ĐỘNG CHO USER (SMTP)
-# ==========================================
-
-def get_email_settings(conn=None):
-    """Đọc cấu hình SMTP gửi email tự động từ bảng system_settings hoặc biến môi trường."""
-    close_after = False
-    if conn is None:
-        conn = get_db_connection()
-        close_after = True
-
-    rows = conn.execute(
-        "SELECT key, value FROM system_settings WHERE key IN ('smtp_enabled', 'smtp_email', 'smtp_password', 'smtp_sender_name', 'admin_notify_enabled')"
-    ).fetchall()
-    if close_after:
-        conn.close()
-
-    cfg = {r['key']: (r['value'] or '') for r in rows}
-    smtp_enabled = cfg.get('smtp_enabled', '1') == '1'
-    admin_notify_enabled = str(cfg.get('admin_notify_enabled', '1')).strip() != '0'
-    smtp_email = (cfg.get('smtp_email') or os.environ.get('SMTP_EMAIL', 'mlhang@hcmus.edu.vn')).strip()
-    smtp_password = (cfg.get('smtp_password') or os.environ.get('SMTP_PASSWORD', '')).strip()
-    smtp_sender_name = (cfg.get('smtp_sender_name') or 'Hệ thống Phòng máy B4.2 - Phòng QTTB').strip()
-
-    return {
-        'enabled': smtp_enabled,
-        'admin_notify_enabled': admin_notify_enabled,
-        'email': smtp_email,
-        'password': smtp_password,
-        'sender_name': smtp_sender_name,
-        'has_password': bool(smtp_password),
-        'ready': bool(smtp_enabled and smtp_email and smtp_password)
-    }
-
-
-def send_smtp_email_sync(to_email, subject, html_body, text_body, email_cfg=None):
-    """Thực hiện gửi email qua Gmail SMTP (TLS port 587). Trả về (success, message)."""
-    if email_cfg is None:
-        email_cfg = get_email_settings()
-
-    to_email = (to_email or '').strip()
-    if not to_email or '@' not in to_email:
-        return False, "Yêu cầu không có địa chỉ email người nhận hợp lệ."
-
-    if not email_cfg.get('enabled'):
-        return False, "Tính năng gửi email tự động đang tắt."
-
-    sender_email = email_cfg.get('email', '').strip()
-    sender_pass = email_cfg.get('password', '').replace(' ', '').strip()
-    sender_name = email_cfg.get('sender_name') or 'Hệ thống Phòng máy B4.2 - Phòng QTTB'
-
-    if not sender_email or not sender_pass:
-        return False, "Chưa cấu hình Mật khẩu ứng dụng (Google App Password) cho email gửi đi."
-
-    msg = MIMEMultipart('alternative')
-    msg['Subject'] = Header(subject, 'utf-8')
-    msg['From'] = formataddr((str(Header(sender_name, 'utf-8')), sender_email))
-    msg['To'] = to_email
-
-    part_text = MIMEText(text_body, 'plain', 'utf-8')
-    part_html = MIMEText(html_body, 'html', 'utf-8')
-    msg.attach(part_text)
-    msg.attach(part_html)
-
-    try:
-        with smtplib.SMTP('smtp.gmail.com', 587, timeout=15) as server:
-            server.ehlo()
-            server.starttls()
-            server.ehlo()
-            server.login(sender_email, sender_pass)
-            server.sendmail(sender_email, [to_email], msg.as_string())
-        return True, f"Đã gửi email tới {to_email}"
-    except Exception as e:
-        return False, f"Lỗi SMTP: {e}"
-
-
-def build_request_notification_email(req_type, record, new_status, admin_note='', dashboard_url=''):
-    """Tạo tiêu đề, nội dung HTML và Plain-text trang trọng (không dùng icon) cho email trả kết quả yêu cầu của User."""
-    rec = dict(record)
-    room = str(rec.get('room') or '').replace('Phòng ', '').replace('P.', '').strip()
-    user_email = (rec.get('email') or '').strip()
-    note_clean = (admin_note or rec.get('admin_note') or '').strip()
-    now_str = get_vn_now_str('%H:%M %d/%m/%Y')
-
-    if req_type == 'booking':
-        user_name = rec.get('requester_name') or user_email.split('@')[0]
-        type_title = "YÊU CẦU ĐĂNG KÝ MƯỢN PHÒNG MÁY"
-        day_str = f"Thứ {rec.get('day_of_week')}"
-        period_str = f"Tiết {rec.get('start_period'):g} - {rec.get('end_period'):g}" if isinstance(rec.get('start_period'), (int, float)) else f"Tiết {rec.get('start_period')} - {rec.get('end_period')}"
-        subj_info = rec.get('subject_name') or rec.get('purpose') or 'Mượn phòng máy'
-        subject = f"Phản hồi yêu cầu đăng ký mượn phòng máy P.{room} ({day_str}, {period_str}) - Phòng máy tính B4.2"
-
-        if new_status == 'Processing':
-            status_badge = "ĐÃ TIẾP NHẬN"
-            badge_bg, badge_color = "#E0F2FE", "#0369A1"
-            lead_msg = f"Bộ phận Quản lý Phòng máy (Phòng QTTB) đã tiếp nhận yêu cầu mượn <strong>Phòng {room}</strong> của Quý Thầy/Cô và đang tiến hành kiểm tra lịch phòng / chuẩn bị phần mềm."
-        elif new_status == 'Approved':
-            status_badge = "ĐÃ DUYỆT MƯỢN PHÒNG"
-            badge_bg, badge_color = "#DCFCE7", "#15803D"
-            lead_msg = f"Yêu cầu đăng ký mượn <strong>Phòng {room}</strong> ({day_str}, {period_str}) của Quý Thầy/Cô đã được <strong>DUYỆT</strong> và cập nhật vào Thời khóa biểu vận hành phòng máy."
-        else:
-            status_badge = "TỪ CHỐI YÊU CẦU"
-            badge_bg, badge_color = "#FEE2E2", "#B91C1C"
-            lead_msg = f"Rất tiếc, yêu cầu đăng ký mượn <strong>Phòng {room}</strong> ({day_str}, {period_str}) của Quý Thầy/Cô đã bị <strong>TỪ CHỐI</strong> (thông tin gửi không hợp lệ hoặc trùng lịch). Quý Thầy/Cô vui lòng xem lý do phản hồi bên dưới."
-
-        detail_rows = [
-            ("Người đăng ký", f"{user_name} ({rec.get('department') or 'Đơn vị'})"),
-            ("Phòng máy", f"Phòng {room} - Tòa B4.2"),
-            ("Thời gian đăng ký", f"{day_str} | {period_str} (Tuần/Ngày: {rec.get('study_period') or 'Hiện tại'})"),
-            ("Môn học / Lớp", f"{subj_info} {(' - Lớp ' + str(rec.get('class_code'))) if rec.get('class_code') else ''}"),
-            ("Mục đích & Phần mềm", f"{rec.get('purpose') or 'Giảng dạy'}{(' - Phần mềm yêu cầu: ' + str(rec.get('software_required'))) if rec.get('software_required') else ''}")
-        ]
-
-    elif req_type == 'issue':
-        user_name = rec.get('reporter_name') or user_email.split('@')[0]
-        type_title = "BÁO CÁO SỰ CỐ KỸ THUẬT PHÒNG MÁY"
-        machine_no = rec.get('machine_number') or 'N/A'
-        subject = f"Phản hồi yêu cầu báo cáo sự cố kỹ thuật P.{room} (Máy {machine_no}) - Phòng máy tính B4.2"
-
-        if new_status == 'Processing':
-            status_badge = "ĐÃ TIẾP NHẬN"
-            badge_bg, badge_color = "#E0F2FE", "#0369A1"
-            lead_msg = f"Kỹ thuật viên Phòng máy B4.2 đã tiếp nhận thông tin báo sự cố tại <strong>Phòng {room} (Máy {machine_no})</strong> và đang tiến hành kiểm tra, xử lý."
-        else:
-            status_badge = "ĐÃ XONG / ĐÃ KHẮC PHỤC"
-            badge_bg, badge_color = "#DCFCE7", "#15803D"
-            lead_msg = f"Sự cố kỹ thuật tại <strong>Phòng {room} (Máy {machine_no})</strong> do Quý Thầy/Cô phản ánh đã được Kỹ thuật viên Phòng máy kiểm tra và khắc phục hoàn tất."
-
-        detail_rows = [
-            ("Người báo sự cố", f"{user_name} ({rec.get('department') or 'Đơn vị'})"),
-            ("Vị trí thiết bị", f"Phòng {room} - Máy số: {machine_no}"),
-            ("Phân loại sự cố", str(rec.get('issue_category') or 'Sự cố kỹ thuật')),
-            ("Mô tả chi tiết", str(rec.get('description') or ''))
-        ]
-
-    else:  # cancellation
-        user_name = rec.get('teacher_name') or user_email.split('@')[0]
-        type_title = "THÔNG BÁO NGHỈ HỌC / BÁO VẮNG ĐỘT XUẤT"
-        cancel_date = rec.get('cancel_date') or ''
-        period_str = rec.get('period') or ''
-        subject = f"Phản hồi yêu cầu thông báo nghỉ học P.{room} (Ngày {cancel_date}) - Phòng máy tính B4.2"
-
-        if new_status == 'Processing':
-            status_badge = "ĐÃ TIẾP NHẬN"
-            badge_bg, badge_color = "#E0F2FE", "#0369A1"
-            lead_msg = f"Bộ phận Quản lý Phòng máy B4.2 đã tiếp nhận thông báo nghỉ học tại <strong>Phòng {room}</strong> (Ngày {cancel_date}, {period_str})."
-        else:
-            status_badge = "ĐÃ DUYỆT THÔNG BÁO NGHỈ"
-            badge_bg, badge_color = "#DCFCE7", "#15803D"
-            lead_msg = f"Thông báo nghỉ học tại <strong>Phòng {room}</strong> (Ngày {cancel_date}, {period_str}) của Quý Thầy/Cô đã được duyệt và chuyển thông tin tới bộ phận Trực đóng/mở cửa phòng máy."
-
-        cancel_wd = get_vn_weekday_label(cancel_date)
-        cancel_date_disp = f"{cancel_date} ({cancel_wd})" if cancel_wd else str(cancel_date)
-        detail_rows = [
-            ("Giảng viên thông báo", str(user_name)),
-            ("Khoa / Đơn vị", str(rec.get('department') or 'Chưa chọn')),
-            ("Phòng máy", f"Phòng {room} - Tòa B4.2"),
-            ("Ngày báo nghỉ", cancel_date_disp),
-            ("Ca / Tiết nghỉ", str(period_str)),
-            ("Lý do", str(rec.get('reason') or 'Báo nghỉ đột xuất'))
-        ]
-
-    rows_html = ""
-    rows_text = []
-    for k, v in detail_rows:
-        v_html = html_lib.escape(str(v)).replace('\n', '<br>')
-        rows_html += f"""
-        <tr>
-            <td style="padding: 10px 14px; border-bottom: 1px solid #E2E8F0; color: #475569; font-weight: 600; width: 36%; font-size: 14px; vertical-align: top;">{html_lib.escape(str(k))}</td>
-            <td style="padding: 10px 14px; border-bottom: 1px solid #E2E8F0; color: #0F172A; font-weight: 500; font-size: 14px; line-height: 1.5;">{v_html}</td>
-        </tr>
-        """
-        rows_text.append(f"- {k}: {v}")
-
-    note_block_html = ""
-    note_block_text = ""
-    if note_clean:
-        note_html = html_lib.escape(note_clean).replace('\n', '<br>')
-        note_block_html = f"""
-        <div style="margin-top: 18px; padding: 14px 16px; background-color: #F0FDFA; border-left: 4px solid #0D9488; border-radius: 6px;">
-            <div style="font-size: 13px; font-weight: 700; color: #0F766E; text-transform: uppercase; margin-bottom: 4px;">
-                Phản hồi / Ghi chú từ Quản trị viên Phòng máy (QTTB):
-            </div>
-            <div style="font-size: 14px; color: #134E4A; line-height: 1.5;">
-                {note_html}
-            </div>
-        </div>
-        """
-        note_block_text = f"\n[Phản hồi từ QTTB]: {note_clean}\n"
-
-    dashboard_btn_html = ""
-    if dashboard_url:
-        dashboard_btn_html = f"""
-        <div style="text-align: center; margin-top: 22px;">
-            <a href="{dashboard_url}" style="display: inline-block; background-color: #0F2942; color: #FFFFFF; text-decoration: none; font-weight: 700; font-size: 14px; padding: 10px 24px; border-radius: 6px;">
-                Xem chi tiết trên Hệ thống Quản lý Phòng máy
-            </a>
-        </div>
-        """
-
-    signature_text = "Bộ phận quản lý phòng máy"
-
-    html_body = f"""<!DOCTYPE html>
-<html>
-<head><meta charset="utf-8"></head>
-<body style="margin: 0; padding: 20px; background-color: #F1F5F9; font-family: 'Segoe UI', Roboto, Arial, sans-serif; color: #1E293B;">
-    <div style="max-width: 640px; margin: 0 auto; background-color: #FFFFFF; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 15px rgba(15, 41, 66, 0.08); border: 1px solid #E2E8F0;">
-        <div style="background: linear-gradient(135deg, #0F2942 0%, #1E3A5F 100%); padding: 20px 26px; color: #FFFFFF; text-align: center;">
-            <h2 style="margin: 0; font-size: 18px; font-weight: 700; color: #FFFFFF; letter-spacing: 0.5px; text-align: center;">
-                PHÒNG MÁY TÍNH B4.2
-            </h2>
-        </div>
-
-        <div style="padding: 26px;">
-            <div style="margin-bottom: 18px;">
-                <span style="display: inline-block; background-color: {badge_bg}; color: {badge_color}; font-weight: 700; font-size: 12.5px; padding: 6px 14px; border-radius: 4px; letter-spacing: 0.3px;">
-                    TRẠNG THÁI: {status_badge}
-                </span>
-                <div style="font-size: 12px; color: #64748B; margin-top: 6px;">Thời gian cập nhật: {now_str}</div>
-            </div>
-
-            <p style="font-size: 15px; line-height: 1.6; margin-top: 0;">
-                Kính gửi Thầy/Cô <strong>{html_lib.escape(str(user_name))}</strong>,
-            </p>
-            <p style="font-size: 14.5px; line-height: 1.6; color: #334155;">
-                {lead_msg}
-            </p>
-
-            {note_block_html}
-
-            <div style="margin-top: 20px; border: 1px solid #E2E8F0; border-radius: 8px; overflow: hidden;">
-                <div style="background-color: #F8FAFC; padding: 10px 14px; font-size: 12.5px; font-weight: 700; color: #0F2942; border-bottom: 1px solid #E2E8F0; text-transform: uppercase;">
-                    THÔNG TIN CHI TIẾT — {type_title}
-                </div>
-                <table style="width: 100%; border-collapse: collapse;">
-                    {rows_html}
-                </table>
-            </div>
-
-            {dashboard_btn_html}
-
-            <div style="margin-top: 26px; padding-top: 16px; border-top: 1px solid #E2E8F0; font-size: 14px; color: #1E293B; line-height: 1.6;">
-                <div>Trân trọng,</div>
-                <div style="font-weight: 700; color: #0F2942; margin-top: 4px;">
-                    {signature_text}
-                </div>
-            </div>
-        </div>
-
-        <div style="background-color: #0F2942; color: #CBD5E1; padding: 16px 26px; font-size: 12px; line-height: 1.6;">
-            <div style="color: #FFFFFF; font-weight: 700;">
-                Hệ thống Phòng máy tính - Phòng Quản trị Thiết bị - Tòa B4.2 – Cơ sở 2
-            </div>
-            <div>Điện thoại hỗ trợ kỹ thuật: 0853212259 – Email: <a href="mailto:mlhang@hcmus.edu.vn" style="color: #2DD4BF; text-decoration: none;">mlhang@hcmus.edu.vn</a> | Trực đóng/mở cửa: 0931437955</div>
-        </div>
-    </div>
-</body>
-</html>"""
-
-    text_body = (
-        f"Kính gửi Thầy/Cô {user_name},\n\n"
-        f"Trạng thái xử lý ({type_title}): {status_badge}\n"
-        f"{re.sub(r'<[^>]+>', '', lead_msg)}\n"
-        f"{note_block_text}\n"
-        f"Thông tin chi tiết:\n" + "\n".join(rows_text) + "\n\n"
-        f"Trân trọng,\n"
-        f"{signature_text}\n"
-    )
-
-    return subject, html_body, text_body
-
-
-def notify_user_on_status_change(req_type, record, new_status, admin_note='', conn=None):
-    """Gửi email thông báo kết quả xử lý yêu cầu tới email đăng nhập của User (chạy ngầm qua Thread)."""
-    if not record:
-        return ""
-    rec = dict(record)
-    to_email = (rec.get('email') or '').strip()
-    if not to_email or '@' not in to_email:
-        return " (Yêu cầu này không có email người gửi)"
-
-    email_cfg = get_email_settings(conn=conn)
-    if not email_cfg.get('enabled'):
-        return ""
-
-    try:
-        dashboard_url = url_for('my_dashboard', _external=True)
-    except Exception:
-        dashboard_url = ""
-
-    subject, html_body, text_body = build_request_notification_email(
-        req_type=req_type,
-        record=rec,
-        new_status=new_status,
-        admin_note=admin_note,
-        dashboard_url=dashboard_url
-    )
-
-    if not email_cfg.get('ready'):
-        return f" (⚠️ Chưa cấu hình App Password gửi mail tự động cho {to_email} — bấm '📧 Cấu hình Email' hoặc nút ✉️ để gửi)"
-
-    def _bg_worker():
-        send_smtp_email_sync(to_email, subject, html_body, text_body, email_cfg=email_cfg)
-
-    threading.Thread(target=_bg_worker, daemon=True).start()
-    return f" (📧 Đã gửi email thông báo kết quả tới {to_email})"
-
-
-def build_admin_alert_email(req_type, data, admin_panel_url=''):
-    """Tạo tiêu đề, nội dung HTML và Plain-text trang trọng thông báo tức thời cho Admin khi User gửi yêu cầu mới."""
-    now_str = get_vn_now_str('%H:%M %d/%m/%Y')
-
-    if req_type == 'bulk_booking':
-        items = list(data.get('items') or [])
-        requester_name = str(data.get('requester_name') or 'Giảng viên')
-        user_email = str(data.get('email') or '').strip()
-        department = str(data.get('department') or 'Đơn vị')
-        count = len(items)
-
-        subject = f"[ĐƠN MƯỢN NHIỀU PHÒNG MỚI] {requester_name} ({department}) đăng ký {count} môn học"
-        type_title = "ĐƠN ĐĂNG KÝ MƯỢN NHIỀU PHÒNG (GIỎ HÀNG)"
-        lead_msg = f"Giảng viên <strong>{html_lib.escape(requester_name)}</strong> ({html_lib.escape(department)} - <a href='mailto:{html_lib.escape(user_email)}'>{html_lib.escape(user_email)}</a>) vừa gửi đơn đăng ký giỏ hàng gồm <strong>{count} môn học</strong> vào hệ thống."
-
-        table_rows_html = ""
-        table_rows_text = []
-        for idx, it in enumerate(items, 1):
-            r_room = str(it.get('room') or 'Tùy ý').replace('Phòng ', '')
-            r_dow = f"Thứ {it.get('day_of_week')}"
-            r_period = f"Tiết {it.get('start_period'):g} - {it.get('end_period'):g}" if isinstance(it.get('start_period'), (int, float)) else f"Tiết {it.get('start_period')} - {it.get('end_period')}"
-            r_subj = str(it.get('subject_name') or 'Thực hành')
-            r_class = str(it.get('class_code') or '')
-            r_date = str(it.get('study_period') or it.get('study_date') or 'Theo TKB')
-            r_sw = str(it.get('software_required') or '')
-            r_class_html = f" <span style=\"color:#64748B; font-weight:normal;\">({html_lib.escape(r_class)})</span>" if r_class else ""
-
-            table_rows_html += f"""
-            <tr>
-                <td style="padding: 8px 10px; border-bottom: 1px solid #E2E8F0; font-size: 13px; text-align: center; color: #64748B;">{idx}</td>
-                <td style="padding: 8px 10px; border-bottom: 1px solid #E2E8F0; font-size: 13px; font-weight: 700; color: #0F2942;">Phòng {html_lib.escape(r_room)}</td>
-                <td style="padding: 8px 10px; border-bottom: 1px solid #E2E8F0; font-size: 13px; color: #334155;">{html_lib.escape(r_dow)} | {html_lib.escape(r_period)}<br><small style="color: #64748B;">({html_lib.escape(r_date)})</small></td>
-                <td style="padding: 8px 10px; border-bottom: 1px solid #E2E8F0; font-size: 13px; color: #0F172A; font-weight: 600;">{html_lib.escape(r_subj)}{r_class_html}</td>
-                <td style="padding: 8px 10px; border-bottom: 1px solid #E2E8F0; font-size: 12.5px; color: #475569;">{html_lib.escape(r_sw) if r_sw else 'Mặc định'}</td>
-            </tr>
-            """
-            table_rows_text.append(f"{idx}. P.{r_room} | {r_dow} ({r_period}, {r_date}) | {r_subj} | Phần mềm: {r_sw or 'Mặc định'}")
-
-        content_block_html = f"""
-        <div style="margin-top: 18px; border: 1px solid #E2E8F0; border-radius: 8px; overflow: hidden;">
-            <div style="background-color: #F8FAFC; padding: 10px 14px; font-size: 12.5px; font-weight: 700; color: #0F2942; border-bottom: 1px solid #E2E8F0; text-transform: uppercase;">
-                DANH SÁCH {count} MÔN HỌC ĐĂNG KÝ
-            </div>
-            <table style="width: 100%; border-collapse: collapse;">
-                <thead>
-                    <tr style="background-color: #F1F5F9; color: #475569; font-size: 12px; text-transform: uppercase;">
-                        <th style="padding: 6px 10px; border-bottom: 1px solid #E2E8F0; text-align: center; width: 40px;">#</th>
-                        <th style="padding: 6px 10px; border-bottom: 1px solid #E2E8F0; text-align: left;">Phòng</th>
-                        <th style="padding: 6px 10px; border-bottom: 1px solid #E2E8F0; text-align: left;">Thời gian</th>
-                        <th style="padding: 6px 10px; border-bottom: 1px solid #E2E8F0; text-align: left;">Môn / Lớp</th>
-                        <th style="padding: 6px 10px; border-bottom: 1px solid #E2E8F0; text-align: left;">Phần mềm</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {table_rows_html}
-                </tbody>
-            </table>
-        </div>
-        """
-        detail_text = "\n".join(table_rows_text)
-
-    else:
-        rec = dict(data)
-        room = str(rec.get('room') or '').replace('Phòng ', '').replace('P.', '').strip()
-        user_email = (rec.get('email') or '').strip()
-
-        if req_type == 'booking':
-            user_name = rec.get('requester_name') or user_email.split('@')[0]
-            type_title = "YÊU CẦU ĐĂNG KÝ MƯỢN PHÒNG MÁY"
-            day_str = f"Thứ {rec.get('day_of_week')}"
-            period_str = f"Tiết {rec.get('start_period'):g} - {rec.get('end_period'):g}" if isinstance(rec.get('start_period'), (int, float)) else f"Tiết {rec.get('start_period')} - {rec.get('end_period')}"
-            subj_info = rec.get('subject_name') or rec.get('purpose') or 'Mượn phòng máy'
-            subject = f"[YÊU CẦU MƯỢN PHÒNG MỚI] P.{room} - GV {user_name} ({day_str}, {period_str})"
-            lead_msg = f"Giảng viên <strong>{html_lib.escape(str(user_name))}</strong> vừa gửi yêu cầu đăng ký mượn <strong>Phòng {room}</strong> qua hệ thống trực tuyến."
-
-            class_suffix = f" - Lớp {rec.get('class_code')}" if rec.get('class_code') else ""
-            software_suffix = f" - Phần mềm yêu cầu: {rec.get('software_required')}" if rec.get('software_required') else ""
-
-            detail_rows = [
-                ("Giảng viên đăng ký", f"{user_name} ({rec.get('department') or 'Đơn vị'})"),
-                ("Email liên hệ", user_email or 'Chưa cung cấp'),
-                ("Phòng máy yêu cầu", f"Phòng {room} - Tòa B4.2"),
-                ("Thời gian đăng ký", f"{day_str} | {period_str} (Tuần/Ngày: {rec.get('study_period') or 'Hiện tại'})"),
-                ("Môn học / Lớp", f"{subj_info}{class_suffix}"),
-                ("Mục đích & Phần mềm", f"{rec.get('purpose') or 'Giảng dạy'}{software_suffix}")
-            ]
-
-        elif req_type == 'cancellation':
-            user_name = rec.get('teacher_name') or user_email.split('@')[0]
-            type_title = "THÔNG BÁO BÁO VẮNG / NGHỈ HỌC ĐỘT XUẤT"
-            cancel_date = rec.get('cancel_date') or ''
-            period_str = rec.get('period') or ''
-            subject = f"[BÁO VẮNG GẤP] P.{room} - GV {user_name} (Ngày {cancel_date}, {period_str})"
-            lead_msg = f"Giảng viên <strong>{html_lib.escape(str(user_name))}</strong> vừa gửi thông báo nghỉ học đột xuất tại <strong>Phòng {room}</strong>."
-
-            cancel_wd = get_vn_weekday_label(cancel_date)
-            cancel_date_disp = f"{cancel_date} ({cancel_wd})" if cancel_wd else str(cancel_date)
-            detail_rows = [
-                ("Giảng viên báo nghỉ", str(user_name)),
-                ("Khoa / Đơn vị", str(rec.get('department') or 'Chưa chọn')),
-                ("Email liên hệ", user_email or 'Chưa cung cấp'),
-                ("Phòng máy", f"Phòng {room} - Tòa B4.2"),
-                ("Ngày báo nghỉ", cancel_date_disp),
-                ("Ca / Tiết nghỉ", str(period_str)),
-                ("Lý do báo vắng", str(rec.get('reason') or 'Báo nghỉ đột xuất'))
-            ]
-
-        else:  # issue
-            user_name = rec.get('reporter_name') or user_email.split('@')[0]
-            type_title = "BÁO CÁO SỰ CỐ KỸ THUẬT PHÒNG MÁY"
-            machine_no = rec.get('machine_number') or 'N/A'
-            category = str(rec.get('issue_category') or 'Sự cố kỹ thuật')
-            subject = f"[BÁO CÁO SỰ CỐ MỚI] P.{room} (Máy {machine_no}) - {category}"
-            lead_msg = f"Người dùng <strong>{html_lib.escape(str(user_name))}</strong> vừa gửi báo cáo sự cố kỹ thuật tại <strong>Phòng {room} (Máy số {machine_no})</strong>."
-
-            detail_rows = [
-                ("Người báo sự cố", f"{user_name} ({rec.get('department') or 'Đơn vị'})"),
-                ("Email liên hệ", user_email or 'Chưa cung cấp'),
-                ("Vị trí thiết bị", f"Phòng {room} - Máy số: {machine_no}"),
-                ("Phân loại sự cố", category),
-                ("Mô tả chi tiết", str(rec.get('description') or ''))
-            ]
-
-        rows_html = ""
-        rows_text = []
-        for k, v in detail_rows:
-            v_html = html_lib.escape(str(v)).replace('\n', '<br>')
-            rows_html += f"""
-            <tr>
-                <td style="padding: 10px 14px; border-bottom: 1px solid #E2E8F0; color: #475569; font-weight: 600; width: 36%; font-size: 14px; vertical-align: top;">{html_lib.escape(str(k))}</td>
-                <td style="padding: 10px 14px; border-bottom: 1px solid #E2E8F0; color: #0F172A; font-weight: 500; font-size: 14px; line-height: 1.5;">{v_html}</td>
-            </tr>
-            """
-            rows_text.append(f"- {k}: {v}")
-
-        content_block_html = f"""
-        <div style="margin-top: 18px; border: 1px solid #E2E8F0; border-radius: 8px; overflow: hidden;">
-            <div style="background-color: #F8FAFC; padding: 10px 14px; font-size: 12.5px; font-weight: 700; color: #0F2942; border-bottom: 1px solid #E2E8F0; text-transform: uppercase;">
-                THÔNG TIN CHI TIẾT YÊU CẦU MỚI
-            </div>
-            <table style="width: 100%; border-collapse: collapse;">
-                {rows_html}
-            </table>
-        </div>
-        """
-        detail_text = "\n".join(rows_text)
-
-    action_btn_html = ""
-    if admin_panel_url:
-        action_btn_html = f"""
-        <div style="text-align: center; margin-top: 24px;">
-            <a href="{admin_panel_url}" style="display: inline-block; background-color: #0F2942; color: #FFFFFF; text-decoration: none; font-weight: 700; font-size: 14px; padding: 12px 28px; border-radius: 6px; box-shadow: 0 2px 6px rgba(15, 41, 66, 0.2);">
-                Mở Trang Quản Trị Xử Lý Ngay &rarr;
-            </a>
-        </div>
-        """
-
-    html_body = f"""<!DOCTYPE html>
-<html>
-<head><meta charset="utf-8"></head>
-<body style="margin: 0; padding: 20px; background-color: #F1F5F9; font-family: 'Segoe UI', Roboto, Arial, sans-serif; color: #1E293B;">
-    <div style="max-width: 640px; margin: 0 auto; background-color: #FFFFFF; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 15px rgba(15, 41, 66, 0.08); border: 1px solid #E2E8F0;">
-        <div style="background: linear-gradient(135deg, #0F2942 0%, #0D9488 100%); padding: 20px 26px; color: #FFFFFF; text-align: center;">
-            <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px; color: #99F6E4; font-weight: 700; margin-bottom: 4px;">
-                THÔNG BÁO QUẢN TRỊ VIÊN
-            </div>
-            <h2 style="margin: 0; font-size: 18px; font-weight: 700; color: #FFFFFF; letter-spacing: 0.5px;">
-                HỆ THỐNG PHÒNG MÁY TÍNH B4.2
-            </h2>
-        </div>
-
-        <div style="padding: 26px;">
-            <div style="margin-bottom: 16px;">
-                <span style="display: inline-block; background-color: #EFF6FF; color: #1D4ED8; font-weight: 700; font-size: 12.5px; padding: 6px 14px; border-radius: 4px; border: 1px solid #BFDBFE;">
-                    YÊU CẦU MỚI: {type_title}
-                </span>
-                <div style="font-size: 12px; color: #64748B; margin-top: 6px;">Thời gian gửi: {now_str}</div>
-            </div>
-
-            <p style="font-size: 15px; line-height: 1.6; margin-top: 0; color: #0F172A;">
-                Kính gửi <strong>Quản trị viên (Chị Hằng)</strong>,
-            </p>
-            <p style="font-size: 14.5px; line-height: 1.6; color: #334155;">
-                {lead_msg}
-            </p>
-
-            {content_block_html}
-
-            {action_btn_html}
-
-            <div style="margin-top: 26px; padding-top: 16px; border-top: 1px solid #E2E8F0; font-size: 13px; color: #64748B; line-height: 1.5;">
-                * Email này được gửi tự động tới hộp thư Quản trị viên (<code>mlhang@hcmus.edu.vn</code>) để hỗ trợ phản hồi và duyệt đơn cho Giảng viên nhanh nhất.
-            </div>
-        </div>
-
-        <div style="background-color: #0F2942; color: #CBD5E1; padding: 14px 26px; font-size: 12px; line-height: 1.5;">
-            <div style="color: #FFFFFF; font-weight: 700;">
-                Phòng Quản trị Thiết bị - Tòa B4.2 – Cơ sở 2 Linh Trung
-            </div>
-            <div style="color: #94A3B8;">Hệ thống Quản lý Thời khóa biểu &amp; Vận hành Phòng máy tính</div>
-        </div>
-    </div>
-</body>
-</html>"""
-
-    text_body = (
-        f"[THÔNG BÁO QUẢN TRỊ VIÊN] YÊU CẦU MỚI TỪ USER ({type_title})\n\n"
-        f"Thời gian: {now_str}\n"
-        f"{re.sub(r'<[^>]+>', '', lead_msg)}\n\n"
-        f"Thông tin chi tiết:\n{detail_text}\n\n"
-        f"Vào Admin Panel xử lý: {admin_panel_url}\n"
-    )
-
-    return subject, html_body, text_body
-
-
-def notify_admin_on_new_request(req_type, data, conn=None):
-    """Gửi email thông báo nghiệp vụ tức thời cho Admin khi có yêu cầu mới từ User (chạy ngầm qua Thread)."""
-    try:
-        email_cfg = get_email_settings(conn=conn)
-        if not email_cfg.get('enabled') or not email_cfg.get('ready') or not email_cfg.get('admin_notify_enabled', True):
-            return
-
-        admin_email = (email_cfg.get('email') or SUPER_ADMIN_EMAIL or 'mlhang@hcmus.edu.vn').strip()
-        if not admin_email or '@' not in admin_email:
-            return
-
-        try:
-            if req_type in ('booking', 'bulk_booking'):
-                admin_url = url_for('admin_panel', tab='requests', _external=True)
-            elif req_type == 'cancellation':
-                admin_url = url_for('admin_panel', tab='cancellations', _external=True)
-            elif req_type == 'issue':
-                admin_url = url_for('admin_panel', tab='issues', _external=True)
-            else:
-                admin_url = url_for('admin_panel', _external=True)
-        except Exception:
-            admin_url = ""
-
-        subject, html_body, text_body = build_admin_alert_email(req_type, data, admin_panel_url=admin_url)
-
-        def _bg_worker():
-            send_smtp_email_sync(admin_email, subject, html_body, text_body, email_cfg=email_cfg)
-
-        threading.Thread(target=_bg_worker, daemon=True).start()
-    except Exception as e:
-        print(f"[Admin Notify Error] {e}")
-
 
 # ==========================================
 # PHÂN HỆ XÁC THỰC GOOGLE OAUTH 2.0
@@ -1048,10 +235,79 @@ def notify_admin_on_new_request(req_type, data, conn=None):
 @app.route('/login')
 def login_page():
     next_url = request.args.get('next') or url_for('home_page')
+    if not is_safe_redirect_url(next_url):
+        next_url = url_for('home_page')
     if get_current_user_email():
         return redirect(next_url)
     oauth_configured = bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET)
-    return render_template('login.html', next_url=next_url, oauth_configured=oauth_configured)
+    return render_template(
+        'login.html',
+        next_url=next_url,
+        oauth_configured=oauth_configured
+    )
+
+
+def _handle_local_admin_login_post(local_cfg, next_url, login_route_url):
+    """Xử lý POST đăng nhập Admin cục bộ dùng chung cho URL ẩn."""
+    if not local_cfg['enabled'] or not local_cfg['has_password']:
+        abort(404)
+
+    client_ip = (request.remote_addr or 'unknown').strip()
+    allowed, retry_after = _check_local_admin_rate_limit(client_ip)
+    if not allowed:
+        flash(f"Bạn đã nhập sai quá {LOCAL_ADMIN_MAX_ATTEMPTS} lần. Vui lòng thử lại sau {retry_after} giây.", "danger")
+        return redirect(login_route_url)
+
+    username = (request.form.get('username') or '').strip()
+    password = request.form.get('password') or ''
+
+    if not username or not password:
+        flash("Vui lòng nhập đầy đủ Tên đăng nhập và Mật khẩu quản trị cục bộ.", "warning")
+        return redirect(login_route_url)
+
+    if (
+        username.lower() == local_cfg['username'].lower()
+        and check_password_hash(local_cfg['password_hash'], password)
+    ):
+        _clear_local_admin_failures(client_ip)
+        session['user_email'] = SUPER_ADMIN_EMAIL
+        session['user_name'] = local_cfg['display_name'] or local_cfg['username']
+        session['is_verified'] = True
+        session['auth_method'] = 'local_admin'
+        flash(f"Đăng nhập quản trị cục bộ thành công! Xin chào {session['user_name']}.", "success")
+        return redirect(next_url)
+
+    _record_local_admin_failure(client_ip)
+    flash("Tên đăng nhập hoặc mật khẩu Admin cục bộ không chính xác.", "danger")
+    return redirect(login_route_url)
+
+
+@app.route('/<local_slug>', methods=['GET', 'POST'])
+def local_admin_portal(local_slug):
+    """Trang đăng nhập Admin cục bộ tại đường dẫn ẩn riêng (mặc định: /admin-login)."""
+    local_cfg = get_local_admin_config(include_hash=True)
+    if (local_slug or '').strip().lower() != local_cfg['login_path'].lower():
+        abort(404)
+
+    if not local_cfg['enabled'] or not local_cfg['has_password']:
+        abort(404)
+
+    next_url = (request.args.get('next') or request.form.get('next') or '').strip()
+    if not is_safe_redirect_url(next_url):
+        next_url = url_for('admin_panel')
+
+    if request.method == 'POST':
+        retry_url = url_for('local_admin_portal', local_slug=local_cfg['login_path'], next=next_url)
+        return _handle_local_admin_login_post(local_cfg, next_url, retry_url)
+
+    if get_current_user_email():
+        return redirect(next_url)
+
+    return render_template(
+        'local_admin_login.html',
+        next_url=next_url,
+        local_admin_path=local_cfg['login_path']
+    )
 
 
 @app.route('/login/google')
@@ -1217,239 +473,6 @@ def verify_passcode_page():
 # PHÂN HỆ USER (PUBLIC & AUTHENTICATED)
 # ==========================================
 
-def normalize_study_period_str(raw_val):
-    """Chuẩn hóa giá trị Giai_Doan về chuỗi DD/MM/YYYY nếu là ngày hợp lệ."""
-    dt = parse_study_period_date(raw_val)
-    if dt:
-        return dt.strftime('%d/%m/%Y')
-    return str(raw_val).strip() if raw_val else ''
-
-
-def normalize_room_code(raw_room):
-    """Chuẩn hóa tên phòng (VD: 'Phòng 5.1', 'P.5.1' -> '5.1')."""
-    return str(raw_room or '').replace('Phòng', '').replace('P.', '').strip()
-
-
-def parse_cancellation_period_range(period_str):
-    """Phân tích chuỗi Ca/Tiết báo vắng (VD: 'Tiết 1 - 5', '1-3.5', 'Ca sáng', 'Ca 2') thành khoảng tiết (start, end)."""
-    s = str(period_str or '').lower().replace(',', '.').strip()
-    if not s:
-        return (1.0, 10.0)
-
-    nums = [float(x) for x in re.findall(r'\d+(?:\.\d+)?', s)]
-    if len(nums) >= 2 and 1.0 <= nums[0] <= 10.0 and 1.0 <= nums[1] <= 10.0:
-        return (min(nums[0], nums[1]), max(nums[0], nums[1]))
-
-    if 'ca 1' in s or 'ca1' in s:
-        return (1.0, 3.5)
-    if 'ca 2' in s or 'ca2' in s:
-        return (3.5, 5.0)
-    if 'ca 3' in s or 'ca3' in s:
-        return (6.0, 8.5)
-    if 'ca 4' in s or 'ca4' in s:
-        return (8.5, 10.0)
-    if 'sáng' in s or 'sang' in s:
-        return (1.0, 5.0)
-    if 'chiều' in s or 'chieu' in s:
-        return (6.0, 10.0)
-
-    if len(nums) == 1 and 1.0 <= nums[0] <= 10.0:
-        return (nums[0], min(10.0, nums[0] + 1.0))
-
-    return (1.0, 10.0)
-
-
-def find_approved_cancellation_for_schedule(schedule_row, target_dates, approved_cancellations):
-    """Kiểm tra một môn học có đơn báo vắng ĐÃ DUYỆT (status == 'Approved') vào đúng ngày và khung tiết hay không."""
-    if not approved_cancellations:
-        return None
-
-    if isinstance(target_dates, datetime.date):
-        date_set = {target_dates}
-    else:
-        date_set = {d for d in (target_dates or []) if isinstance(d, datetime.date)}
-    if not date_set:
-        return None
-
-    sched_room = normalize_room_code(schedule_row['room'])
-    try:
-        s_start = float(schedule_row['start_period'])
-        s_end = float(schedule_row['end_period'])
-    except (ValueError, TypeError, KeyError):
-        return None
-
-    for c in approved_cancellations:
-        if (c['status'] or '') != 'Approved':
-            continue
-        if normalize_room_code(c['room']) != sched_room:
-            continue
-        c_dt = parse_study_period_date(c['cancel_date'])
-        if not c_dt or c_dt not in date_set:
-            continue
-        c_start, c_end = parse_cancellation_period_range(c['period'])
-        if c_start < s_end and c_end > s_start:
-            return c
-    return None
-
-
-def enrich_schedule_row(row, ref_date=None):
-    """Bổ sung thông tin chu kỳ lặp (Tuần X/N, Ngày kết thúc, Trạng thái Đóng/Mở cửa) cho 1 dòng lịch học."""
-    if ref_date is None:
-        ref_date = get_vn_today()
-    d = dict(row)
-    num_weeks = int(d.get('num_weeks') or 15)
-    is_ended_early = int(d.get('is_ended_early') or 0)
-    ended_early_date = d.get('ended_early_date') or ''
-    raw_period = d.get('study_period') or ''
-    d['notes'] = (d.get('notes') or '').strip()
-
-    start_dt = parse_study_period_date(raw_period)
-    ref_monday = ref_date - datetime.timedelta(days=ref_date.weekday())
-
-    d['num_weeks'] = num_weeks
-    d['is_ended_early'] = is_ended_early
-    d['ended_early_date'] = ended_early_date
-
-    if start_dt:
-        start_monday = start_dt - datetime.timedelta(days=start_dt.weekday())
-        end_dt = start_monday + datetime.timedelta(days=num_weeks * 7 - 1)
-        week_num = ((ref_monday - start_monday).days // 7) + 1
-
-        d['start_date_str'] = start_dt.strftime('%d/%m/%Y')
-        d['end_date_str'] = end_dt.strftime('%d/%m/%Y')
-        d['week_num'] = week_num
-        d['has_valid_date'] = True
-        d['is_in_selected_week'] = (1 <= week_num <= num_weeks)
-
-        # Tính tuần dừng nếu kết thúc sớm
-        stopped_week = week_num
-        if ended_early_date:
-            early_dt = parse_study_period_date(ended_early_date)
-            if early_dt:
-                early_monday = early_dt - datetime.timedelta(days=early_dt.weekday())
-                stopped_week = max(1, min(num_weeks, ((early_monday - start_monday).days // 7) + 1))
-        d['stopped_week'] = max(1, min(num_weeks, stopped_week))
-
-        if is_ended_early:
-            d['door_status'] = 'ended_early'
-            d['door_open'] = False
-        elif week_num < 1:
-            d['door_status'] = 'upcoming'
-            d['door_open'] = False
-        elif week_num > num_weeks:
-            d['door_status'] = 'completed'
-            d['door_open'] = False
-        else:
-            d['door_status'] = 'active'
-            d['door_open'] = True
-    else:
-        d['start_date_str'] = raw_period if raw_period else 'Thường xuyên'
-        d['end_date_str'] = ''
-        d['week_num'] = 1
-        d['stopped_week'] = 1
-        d['has_valid_date'] = False
-        d['is_in_selected_week'] = True
-        if is_ended_early:
-            d['door_status'] = 'ended_early'
-            d['door_open'] = False
-        else:
-            d['door_status'] = 'active'
-            d['door_open'] = True
-
-    return d
-
-def get_detailed_free_slots_data(day_of_week, ref_date=None):
-    """Tính toán chi tiết các khoảng phòng trống dạng structured data cho ngày chỉ định."""
-    if ref_date is None:
-        ref_date = get_vn_today()
-    ref_monday = ref_date - datetime.timedelta(days=ref_date.weekday())
-    slot_date = ref_monday + datetime.timedelta(days=int(day_of_week) - 2)
-
-    conn = get_db_connection()
-    schedules = conn.execute(
-        'SELECT * FROM schedules WHERE day_of_week = ? AND COALESCE(is_ended_early, 0) = 0 ORDER BY start_period ASC',
-        (day_of_week,)
-    ).fetchall()
-    approved_cancellations = conn.execute(
-        "SELECT * FROM cancellations WHERE status = 'Approved'"
-    ).fetchall()
-    conn.close()
-    
-    room_schedules = {room: [] for room in ROOMS_LIST}
-    for row in schedules:
-        enriched = enrich_schedule_row(row, ref_date=ref_date)
-        # Nếu môn chưa đến tuần bắt đầu (upcoming), đã hết chu kỳ tuần lặp (completed), hoặc đã kết thúc sớm (ended_early)
-        # thì giải phóng phòng trống cho ngày/tuần đang tra cứu
-        if not enriched['door_open']:
-            continue
-        # Nếu môn học có đơn báo vắng ĐÃ DUYỆT vào đúng ngày tra cứu thì giải phóng ca đó thành phòng đóng cửa / trống
-        if find_approved_cancellation_for_schedule(row, {slot_date, ref_date}, approved_cancellations):
-            continue
-        room = row['room']
-        if room in room_schedules:
-            room_schedules[room].append(row)
-            
-    def parse_slots(slots):
-        res = []
-        for s, e in slots:
-            start_tiet = s + 1.0
-            if e.is_integer():
-                end_tiet = e
-            else:
-                end_tiet = e + 1.0
-            st_str = f"{int(start_tiet)}" if start_tiet.is_integer() else f"{start_tiet}"
-            ed_str = f"{int(end_tiet)}" if end_tiet.is_integer() else f"{end_tiet}"
-            st_val = int(start_tiet) if start_tiet.is_integer() else start_tiet
-            ed_val = int(end_tiet) if end_tiet.is_integer() else end_tiet
-            res.append({
-                'start_period': st_val,
-                'end_period': ed_val,
-                'label': f"Tiết {st_str} - {ed_str}"
-            })
-        return res
-
-    morning = []
-    afternoon = []
-    
-    for room, classes in room_schedules.items():
-        # Sáng (0.0 đến 5.0)
-        m_slots = []
-        t_trong = 0.0
-        for c in classes:
-            start = float(c['start_period'])
-            end = float(c['end_period'])
-            if start > 5.0: continue
-            c_start_time = start - 1.0
-            c_end_time = end if end.is_integer() else float(int(end)) - 0.5
-            if c_start_time > t_trong:
-                if (c_start_time - t_trong) >= 2.5:
-                    m_slots.append((t_trong, c_start_time))
-            t_trong = max(t_trong, c_end_time)
-        if 5.0 - t_trong >= 2.5:
-            m_slots.append((t_trong, 5.0))
-        for item in parse_slots(m_slots):
-            morning.append({'room': room, **item})
-
-        # Chiều (5.0 đến 10.0)
-        a_slots = []
-        t_trong = 5.0
-        for c in classes:
-            start = float(c['start_period'])
-            end = float(c['end_period'])
-            if end <= 5.0: continue
-            c_start_time = max(start - 1.0, 5.0)
-            c_end_time = end if end.is_integer() else float(int(end)) - 0.5
-            if c_start_time > t_trong:
-                if (c_start_time - t_trong) >= 2.5:
-                    a_slots.append((t_trong, c_start_time))
-            t_trong = max(t_trong, c_end_time)
-        if 10.0 - t_trong >= 2.5:
-            a_slots.append((t_trong, 10.0))
-        for item in parse_slots(a_slots):
-            afternoon.append({'room': room, **item})
-            
-    return morning, afternoon
-
 @app.route('/')
 def index():
     """Chuyển hướng đến trang chủ"""
@@ -1482,8 +505,25 @@ def submit_issue():
     description = (request.form.get('description') or '').strip()
 
     if not department or not description:
-        flash("Vui lòng chọn Khoa / Đơn vị và nhập Mô tả tình trạng chi tiết (bắt buộc) trước khi gửi!", "danger")
+        flash("Vui lòng chọn Đơn vị và nhập Mô tả chi tiết yêu cầu (bắt buộc) trước khi gửi!", "danger")
         return redirect(url_for('report_page', room=room))
+
+    if 'công tác thi' in issue_category.lower() or 'ngắt/mở internet' in issue_category.lower():
+        net_date_raw = (request.form.get('net_action_date') or '').strip()
+        net_off = (request.form.get('net_off_time') or '').strip()
+        net_on = (request.form.get('net_on_time') or '').strip()
+        if not net_date_raw or not net_off or not net_on:
+            flash("Vui lòng chọn đầy đủ Ngày và khung giờ (Từ - Đến) cho yêu cầu hỗ trợ công tác thi!", "danger")
+            return redirect(url_for('report_page', room=room))
+        if net_on <= net_off:
+            flash("Giờ kết thúc (Đến) phải lớn hơn giờ bắt đầu (Từ)!", "danger")
+            return redirect(url_for('report_page', room=room))
+        dt_parsed = parse_study_period_date(net_date_raw)
+        date_disp = dt_parsed.strftime('%d/%m/%Y') if dt_parsed else net_date_raw
+        wd_lbl = get_vn_weekday_label(net_date_raw)
+        wd_suffix = f" ({wd_lbl})" if wd_lbl else ""
+        schedule_header = f"[Lịch Ngắt/Mở Internet] Ngày {date_disp}{wd_suffix} • Từ: {net_off} — Đến: {net_on}"
+        description = f"{schedule_header}\n{description}"
     
     conn = get_db_connection()
     try:
@@ -1511,7 +551,7 @@ def submit_issue():
             'description': description,
             'email': user_email
         }, conn=conn)
-        flash(f"Gửi báo cáo sự cố thành công! Bộ phận QTTB đã tiếp nhận và sẽ nhanh chóng xử lý.{email_suffix}", "request_success")
+        flash(f"Gửi yêu cầu hỗ trợ kỹ thuật thành công! Bộ phận QTTB đã tiếp nhận và sẽ nhanh chóng xử lý.{email_suffix}", "request_success")
     except Exception as e:
         conn.rollback()
         flash(f"Có lỗi xảy ra: {e}", "error")
@@ -1557,147 +597,6 @@ def home_page():
     """Hiển thị trang chủ phòng máy."""
     return render_template('home.html')
 
-def check_room_slot_availability(conn, room, dow, req_start, req_end, ref_date, extra_pending=None):
-    """
-    Kiểm tra xung đột lịch phòng máy dùng chung cho cả /booking, /submit_bulk_booking và /check_conflict:
-    - Đối chiếu với TKB chính khóa đang hoạt động trong tuần chứa ref_date (tự động trừ lớp đã kết thúc sớm
-      và trừ lớp đã có đơn Báo vắng được duyệt đúng ngày ref_date).
-    - Đối chiếu với các đơn mượn phòng đang chờ duyệt (Pending / Processing) trùng ngày/tuần và giỏ hàng extra_pending.
-    """
-    if dow is None or req_start is None or req_end is None:
-        return {
-            'is_free': False,
-            'assigned_room': None,
-            'free_rooms': [],
-            'conflict_detail': 'Thiếu thông tin Thứ hoặc Tiết học.',
-            'message': 'Vui lòng chọn đầy đủ Thứ, Tiết bắt đầu và Tiết kết thúc!'
-        }
-    if req_start >= req_end or req_start < 1 or req_end > 10:
-        return {
-            'is_free': False,
-            'assigned_room': None,
-            'free_rooms': [],
-            'conflict_detail': 'Khung tiết không hợp lệ.',
-            'message': 'Tiết học phải nằm trong khoảng 1 đến 10 và Tiết bắt đầu phải nhỏ hơn Tiết kết thúc!'
-        }
-
-    ref_date = ref_date or get_vn_today()
-    # Tính đúng ngày diễn ra của Thứ (dow: 2..7) trong tuần chứa ref_date để so khớp Báo vắng đã duyệt
-    monday_of_ref = ref_date - datetime.timedelta(days=ref_date.weekday())
-    target_date = monday_of_ref + datetime.timedelta(days=max(0, int(dow) - 2))
-
-    approved_cancels = conn.execute(
-        "SELECT * FROM cancellations WHERE status = 'Approved' AND cancel_date = ?",
-        (target_date.strftime('%Y-%m-%d'),)
-    ).fetchall()
-
-    schedules_confirmed = conn.execute(
-        '''SELECT room, day_of_week, start_period, end_period, subject_name, class_code,
-                  study_period, num_weeks, is_ended_early, ended_early_date
-           FROM schedules
-           WHERE day_of_week = ? AND COALESCE(is_ended_early, 0) = 0''',
-        (int(dow),)
-    ).fetchall()
-
-    busy_entries = []
-    for s in schedules_confirmed:
-        enriched = enrich_schedule_row(s, ref_date=target_date)
-        if not enriched['door_open']:
-            continue
-        # Nếu đúng ngày target_date lớp này đã duyệt báo vắng -> phòng được giải phóng (không tính trùng)
-        if find_approved_cancellation_for_schedule(enriched, target_date, approved_cancels):
-            continue
-        busy_entries.append({
-            'room': str(s['room']).strip(),
-            'start_period': float(s['start_period']),
-            'end_period': float(s['end_period']),
-            'label': f"Lịch TKB: {s['subject_name'] or 'Đã có lớp'} (Tiết {float(s['start_period']):g}-{float(s['end_period']):g})"
-        })
-
-    schedules_pending = conn.execute(
-        """SELECT room, day_of_week, start_period, end_period, subject_name, purpose, study_period
-           FROM booking_requests
-           WHERE day_of_week = ? AND status IN ('Pending', 'Processing')""",
-        (int(dow),)
-    ).fetchall()
-    for p in schedules_pending:
-        if is_pending_request_active_on_date(p, target_date):
-            busy_entries.append({
-                'room': str(p['room']).strip(),
-                'start_period': float(p['start_period']),
-                'end_period': float(p['end_period']),
-                'label': f"Đơn chờ duyệt: {p['subject_name'] or p['purpose'] or 'Mượn phòng'} (Tiết {float(p['start_period']):g}-{float(p['end_period']):g})"
-            })
-
-    if extra_pending:
-        for ex in extra_pending:
-            if int(ex.get('day_of_week') or 0) == int(dow) and is_pending_request_active_on_date(ex, target_date):
-                busy_entries.append({
-                    'room': str(ex.get('room') or '').strip(),
-                    'start_period': float(ex['start_period']),
-                    'end_period': float(ex['end_period']),
-                    'label': f"Môn vừa thêm trong giỏ (Tiết {float(ex['start_period']):g}-{float(ex['end_period']):g})"
-                })
-
-    free_rooms = []
-    room_conflicts = {}
-    for r in ROOMS_LIST:
-        conflict_lbl = None
-        for b in busy_entries:
-            if b['room'] == r and req_start < b['end_period'] and req_end > b['start_period']:
-                conflict_lbl = b['label']
-                break
-        if conflict_lbl is None:
-            free_rooms.append(r)
-        else:
-            room_conflicts[r] = conflict_lbl
-
-    day_str = f"Thứ {dow}" if int(dow) <= 7 else "Chủ Nhật"
-    period_str = f"Tiết {req_start:g}-{req_end:g}"
-    date_disp = target_date.strftime('%d/%m/%Y')
-    req_room = (room or 'Any').strip()
-
-    if req_room == 'Any':
-        if free_rooms:
-            return {
-                'is_free': True,
-                'assigned_room': free_rooms[0],
-                'free_rooms': free_rooms,
-                'conflict_detail': '',
-                'message': f"Còn phòng trống: P.{free_rooms[0]}"
-            }
-        return {
-            'is_free': False,
-            'assigned_room': None,
-            'free_rooms': [],
-            'conflict_detail': f'Tất cả 8 phòng đều đã kín lịch ({day_str}, {period_str}).',
-            'message': f"Không thể gửi yêu cầu: {day_str} ngày {date_disp} ({period_str}) hiện tất cả 8 phòng máy đều đã kín lịch! Vui lòng chọn khung tiết hoặc ngày khác."
-        }
-
-    if req_room in free_rooms:
-        return {
-            'is_free': True,
-            'assigned_room': req_room,
-            'free_rooms': free_rooms,
-            'conflict_detail': '',
-            'message': f"Phòng P.{req_room} còn trống."
-        }
-
-    c_reason = room_conflicts.get(req_room, 'Đã kín lịch')
-    suggest = (
-        f" Gợi ý phòng còn trống cùng khung giờ: {', '.join('P.' + r for r in free_rooms)}."
-        if free_rooms else
-        " Hiện cả 8 phòng đều đã kín khung giờ này, vui lòng chọn ngày/tiết khác."
-    )
-    return {
-        'is_free': False,
-        'assigned_room': None,
-        'free_rooms': free_rooms,
-        'conflict_detail': c_reason,
-        'message': f"Phòng P.{req_room} bị trùng lịch vào {day_str} ngày {date_disp} ({period_str}) — {c_reason}.{suggest}"
-    }
-
-
 @app.route('/booking', methods=['POST'])
 @login_required
 def submit_booking():
@@ -1719,12 +618,23 @@ def submit_booking():
     day_of_week = int(request.form.get('day_of_week')) if request.form.get('day_of_week') else None
     start_period = float(request.form.get('start_period')) if request.form.get('start_period') else None
     end_period = float(request.form.get('end_period')) if request.form.get('end_period') else None
-    purpose = request.form.get('purpose')
+    purpose = (request.form.get('purpose') or '').strip()
+    purpose_other = (request.form.get('purpose_other') or '').strip()
+    exam_start_time = (request.form.get('exam_start_time') or '').strip()
+    exam_end_time = (request.form.get('exam_end_time') or '').strip()
+    if purpose == 'Khác' and purpose_other:
+        purpose = f"Khác: {purpose_other}"
+    elif purpose == 'Tổ chức thi' and exam_start_time and exam_end_time:
+        purpose = f"Tổ chức thi ({exam_start_time} - {exam_end_time})"
+    internet_requirement = (request.form.get('internet_requirement') or '').strip()
+    if 'thi' not in purpose.lower():
+        internet_requirement = ''
     subject_code = request.form.get('subject_code')
     class_code = request.form.get('class_code')
     subject_name = request.form.get('subject_name')
     department = request.form.get('department')
-    study_period = request.form.get('study_period') or request.form.get('study_date') or ''
+    raw_study_period = (request.form.get('study_period') or request.form.get('study_date') or '').strip()
+    study_period = normalize_study_period_str(raw_study_period) if raw_study_period else ''
     software_required = request.form.get('software_required')
     
     # Validate tiết bắt đầu và kết thúc
@@ -1751,12 +661,19 @@ def submit_booking():
         room = avail['assigned_room']
 
     conn.execute('''
-        INSERT INTO booking_requests (requester_name, room, day_of_week, start_period, end_period, purpose, subject_code, class_code, subject_name, department, study_period, software_required, status, email, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Processing', ?, ?)
-    ''', (requester_name, room, day_of_week, start_period, end_period, purpose, subject_code, class_code, subject_name, department, study_period, software_required, user_email, get_vn_now_iso()))
+        INSERT INTO booking_requests (
+            requester_name, room, day_of_week, start_period, end_period, purpose,
+            subject_code, class_code, subject_name, department, study_period, software_required,
+            status, email, created_at, request_type, internet_requirement
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Processing', ?, ?, 'room', ?)
+    ''', (
+        requester_name, room, day_of_week, start_period, end_period, purpose,
+        subject_code, class_code, subject_name, department, study_period, software_required,
+        user_email, get_vn_now_iso(), internet_requirement
+    ))
     record_submission_rate_log(user_email, action_type='booking', conn=conn)
     conn.commit()
-    email_suffix = notify_user_on_status_change('booking', {
+    booking_payload = {
         'requester_name': requester_name,
         'room': room,
         'day_of_week': day_of_week,
@@ -1769,39 +686,16 @@ def submit_booking():
         'department': department,
         'study_period': study_period,
         'software_required': software_required,
+        'request_type': 'room',
+        'internet_requirement': internet_requirement,
         'email': user_email
-    }, 'Processing', conn=conn)
-    notify_admin_on_new_request('booking', {
-        'requester_name': requester_name,
-        'room': room,
-        'day_of_week': day_of_week,
-        'start_period': start_period,
-        'end_period': end_period,
-        'purpose': purpose,
-        'subject_code': subject_code,
-        'class_code': class_code,
-        'subject_name': subject_name,
-        'department': department,
-        'study_period': study_period,
-        'software_required': software_required,
-        'email': user_email
-    }, conn=conn)
+    }
+    email_suffix = notify_user_on_status_change('booking', booking_payload, 'Processing', conn=conn)
+    notify_admin_on_new_request('booking', booking_payload, conn=conn)
     conn.close()
     
-    flash(f"Gửi yêu cầu mượn phòng thành công! Hệ thống đã tiếp nhận yêu cầu.{email_suffix}", "request_success")
+    flash(f"Gửi yêu cầu đăng ký phòng thành công! Hệ thống đã tiếp nhận yêu cầu.{email_suffix}", "request_success")
     return redirect(url_for('booking_page'))
-
-def is_pending_request_active_on_date(pending_row, ref_date):
-    """Kiểm tra yêu cầu đang chờ duyệt (Pending) có trùng giai đoạn tuần với ngày đăng ký mới hay không."""
-    if not ref_date:
-        return True
-    p_dt = parse_study_period_date(pending_row['study_period'] if 'study_period' in pending_row.keys() else '')
-    if not p_dt:
-        return True
-    p_monday = p_dt - datetime.timedelta(days=p_dt.weekday())
-    ref_monday = ref_date - datetime.timedelta(days=ref_date.weekday())
-    week_diff = ((ref_monday - p_monday).days // 7) + 1
-    return 1 <= week_diff <= 15
 
 @app.route('/submit_bulk_booking', methods=['POST'])
 @login_required
@@ -1876,27 +770,34 @@ def submit_bulk_booking():
     try:
         for item in data:
             req_name = item.get('requester_name') or default_name
+            item_purpose = (item.get('purpose') or '').strip()
+            item_inet = (item.get('internet_requirement') or '').strip() if 'thi' in item_purpose.lower() else ''
+            raw_sp = (item.get('study_period') or item.get('study_date') or '').strip()
+            norm_sp = normalize_study_period_str(raw_sp) if raw_sp else ''
+            item['study_period'] = norm_sp
+            item['internet_requirement'] = item_inet
             conn.execute('''
                 INSERT INTO booking_requests (
                     requester_name, room, day_of_week, start_period, end_period, purpose, 
                     subject_code, class_code, subject_name, department, study_period, software_required, 
-                    status, email, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Processing', ?, ?)
+                    status, email, created_at, request_type, internet_requirement
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Processing', ?, ?, 'room', ?)
             ''', (
                 req_name, 
                 item.get('room'), 
                 int(item.get('day_of_week')),
                 float(item.get('start_period')), 
                 float(item.get('end_period')), 
-                item.get('purpose'), 
+                item_purpose, 
                 item.get('subject_code'), 
                 item.get('class_code'), 
                 item.get('subject_name'), 
                 item.get('department'), 
-                item.get('study_period'), 
+                norm_sp, 
                 item.get('software_required'),
                 user_email,
-                get_vn_now_iso()
+                get_vn_now_iso(),
+                item_inet
             ))
         record_submission_rate_log(user_email, action_type='bulk_booking', conn=conn)
         conn.commit()
@@ -1955,10 +856,95 @@ def check_conflict():
     conn.close()
     return jsonify(avail)
 
+@app.route('/api/room-schedules-by-date')
+@login_required
+def api_room_schedules_by_date():
+    """API trả về danh sách TKB đang hoạt động của một phòng vào đúng ngày/thứ được chọn (dùng cho trang Báo vắng / Kết thúc môn)."""
+    room = (request.args.get('room') or '').strip()
+    raw_date = (request.args.get('date') or '').strip()
+    target_date = parse_study_period_date(raw_date) if raw_date else None
+    if target_date is None:
+        target_date = get_vn_today()
+
+    wd = target_date.weekday()  # 0=Mon..6=Sun
+    weekday_label = 'Chủ Nhật' if wd == 6 else f'Thứ {wd + 2}'
+    dow = 8 if wd == 6 else (wd + 2)
+
+    if not room or dow == 8:
+        return jsonify({
+            'room': room,
+            'date': target_date.strftime('%d/%m/%Y'),
+            'date_iso': target_date.strftime('%Y-%m-%d'),
+            'weekday_label': weekday_label,
+            'day_of_week': dow,
+            'schedules': []
+        })
+
+    conn = get_db_connection()
+    rows = conn.execute(
+        'SELECT * FROM schedules WHERE room = ? AND day_of_week = ? AND COALESCE(is_ended_early, 0) = 0 ORDER BY start_period ASC',
+        (room, dow)
+    ).fetchall()
+    approved_cancellations = conn.execute(
+        "SELECT * FROM cancellations WHERE status = 'Approved'"
+    ).fetchall()
+    conn.close()
+
+    def _fmt_num(val):
+        try:
+            f = float(val)
+            return str(int(f)) if f.is_integer() else str(f)
+        except Exception:
+            return str(val)
+
+    items = []
+    for row in rows:
+        enriched = enrich_schedule_row(row, ref_date=target_date)
+        if not enriched['door_open']:
+            continue
+        sp = row['start_period']
+        ep = row['end_period']
+        period_label = f"Tiết {_fmt_num(sp)} - {_fmt_num(ep)}"
+        ca_slots = get_schedule_ca_slots(sp, ep)
+        if len(ca_slots) == 1:
+            ca_label = f"Ca {ca_slots[0]}"
+        elif len(ca_slots) > 1:
+            ca_label = f"Ca {ca_slots[0]} - {ca_slots[-1]}"
+        else:
+            ca_label = ""
+
+        already_cancelled = bool(
+            find_approved_cancellation_for_schedule(row, {target_date}, approved_cancellations)
+        )
+        dept_clean = (row['department'] or '').strip()
+
+        items.append({
+            'id': row['id'],
+            'subject_name': (row['subject_name'] or '').strip(),
+            'class_code': (row['class_code'] or '').strip(),
+            'department': dept_clean,
+            'start_period': sp,
+            'end_period': ep,
+            'period_label': period_label,
+            'ca_label': ca_label,
+            'schedule_type': (row['schedule_type'] or 'study') if 'schedule_type' in row.keys() else 'study',
+            'already_cancelled': already_cancelled
+        })
+
+    return jsonify({
+        'room': room,
+        'date': target_date.strftime('%d/%m/%Y'),
+        'date_iso': target_date.strftime('%Y-%m-%d'),
+        'weekday_label': weekday_label,
+        'day_of_week': dow,
+        'schedules': items
+    })
+
+
 @app.route('/thong-bao-nghi')
 @login_required
 def cancellation_page():
-    """Hiển thị trang thông báo nghỉ gấp."""
+    """Hiển thị trang thông báo nghỉ gấp / kết thúc môn học."""
     return render_template('cancellation.html')
 
 @app.route('/submit-cancellation', methods=['POST'])
@@ -2011,6 +997,84 @@ def submit_cancellation():
     
     flash(f"Gửi thông báo nghỉ thành công! Hệ thống đã tiếp nhận và chuyển thông tin tới Phòng QTTB.{email_suffix}", "request_success")
     return redirect(url_for('cancellation_page'))
+
+
+@app.route('/submit-bulk-cancellation', methods=['POST'])
+@login_required
+def submit_bulk_cancellation():
+    """Xử lý gửi hàng loạt nhiều môn/ca báo vắng hoặc kết thúc môn từ hàng đợi."""
+    user_email = get_current_user_email()
+    allowed, retry_after = check_submission_rate_limit(user_email)
+    if not allowed:
+        return jsonify({
+            'success': False,
+            'rate_limited': True,
+            'message': f'Giới hạn tốc độ gửi: Mỗi tài khoản chỉ được gửi tối đa 2 lần trong vòng 1 phút để chống spam. Vui lòng đợi {retry_after} giây nữa.'
+        }), 429
+
+    items = request.get_json(silent=True)
+    if not items or not isinstance(items, list):
+        return jsonify({'success': False, 'message': 'Danh sách hàng đợi trống hoặc không hợp lệ.'}), 400
+
+    default_name = get_current_user_name() or ''
+    cleaned_items = []
+    for idx, it in enumerate(items, start=1):
+        if not isinstance(it, dict):
+            return jsonify({'success': False, 'message': f'Mục số {idx} không hợp lệ.'}), 400
+        teacher_name = (it.get('teacher_name') or default_name).strip()
+        department = (it.get('department') or '').strip()
+        room = (it.get('room') or '').strip()
+        cancel_date = (it.get('cancel_date') or '').strip()
+        period = (it.get('period') or '').strip()
+        reason = (it.get('reason') or '').strip()
+        if not department or not cancel_date or not room or not period:
+            return jsonify({
+                'success': False,
+                'message': f'Mục số {idx} thiếu thông tin bắt buộc (Ngày, Phòng, Ca/Tiết hoặc Khoa/Đơn vị).'
+            }), 400
+        cleaned_items.append({
+            'teacher_name': teacher_name,
+            'department': department,
+            'room': room,
+            'cancel_date': cancel_date,
+            'period': period,
+            'reason': reason,
+            'email': user_email
+        })
+
+    conn = get_db_connection()
+    email_suffix = ""
+    try:
+        now_iso = get_vn_now_iso()
+        for rec in cleaned_items:
+            conn.execute('''
+                INSERT INTO cancellations (teacher_name, department, room, cancel_date, period, reason, status, email, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, 'Processing', ?, ?)
+            ''', (
+                rec['teacher_name'], rec['department'], rec['room'],
+                rec['cancel_date'], rec['period'], rec['reason'],
+                user_email, now_iso
+            ))
+        record_submission_rate_log(user_email, action_type='bulk_cancellation', conn=conn)
+        conn.commit()
+        for rec in cleaned_items:
+            email_suffix = notify_user_on_status_change('cancellation', rec, 'Processing', conn=conn)
+            notify_admin_on_new_request('cancellation', rec, conn=conn)
+    except Exception as e:
+        conn.rollback()
+        conn.close()
+        return jsonify({'success': False, 'message': f'Lỗi lưu danh sách báo vắng: {e}'}), 500
+    conn.close()
+
+    flash(
+        f"Đã gửi thành công {len(cleaned_items)} thông báo vắng / kết thúc môn tới Phòng QTTB!{email_suffix}",
+        "request_success"
+    )
+    return jsonify({
+        'success': True,
+        'count': len(cleaned_items),
+        'redirect_url': url_for('cancellation_page')
+    })
 
 # ==========================================
 # PHÂN HỆ ADMIN (PROTECTED)
@@ -2246,6 +1310,7 @@ def admin_panel():
     online_rooms_count = 0
     offline_rooms_list = []
     open_active_count = 0
+    lan_blocked_count = 0
     lan_idle_count = 0
     closed_cb_count = 0
     last_net_update = ''
@@ -2302,6 +1367,8 @@ def admin_panel():
         r_state_lbl = net_info.get('room_state_label') or (f"Ping WAN Online ({net_ping or 12}ms)" if net_status == 'online' else 'Mất kết nối WAN')
         if r_state == 'open_active':
             open_active_count += 1
+        elif r_state == 'lan_wan_blocked':
+            lan_blocked_count += 1
         elif r_state == 'lan_up_idle':
             lan_idle_count += 1
         elif r_state == 'closed_cb_off':
@@ -2394,6 +1461,7 @@ def admin_panel():
         'online_rooms_count': online_rooms_count,
         'offline_rooms_list': offline_rooms_list,
         'open_active_count': open_active_count,
+        'lan_blocked_count': lan_blocked_count,
         'lan_idle_count': lan_idle_count,
         'closed_cb_count': closed_cb_count,
         'last_net_update': last_net_update,
@@ -2461,16 +1529,20 @@ def admin_panel():
     wl_in_progress = wl_total - wl_completed
 
     enriched_work_logs = []
+    wl_linked_keys = set()
     for r in all_work_logs:
         d = dict(r)
         d['duration_info'] = calculate_worklog_duration(d.get('work_date'), d.get('completed_date'), d.get('status'))
         enriched_work_logs.append(d)
+        if d.get('source_type') and d.get('source_id'):
+            wl_linked_keys.add((str(d['source_type']), int(d['source_id'])))
 
     worklog_data = {
         'records': enriched_work_logs,
         'total_count': wl_total,
         'completed_count': wl_completed,
-        'in_progress_count': wl_in_progress
+        'in_progress_count': wl_in_progress,
+        'linked_keys': wl_linked_keys
     }
 
     # Chuẩn bị dữ liệu Checklist Deploy 8 Phòng Máy
@@ -2611,6 +1683,11 @@ def admin_panel():
     }
 
     conn.close()
+    try:
+        from semester_word_reports import list_semester_snapshots
+        semester_snapshots = list_semester_snapshots()
+    except Exception:
+        semester_snapshots = {}
     return render_template(
         'admin_panel.html',
         booking_requests=booking_requests,
@@ -2638,12 +1715,14 @@ def admin_panel():
         worklog_data=worklog_data,
         deploy_data=deploy_data,
         email_config=email_config,
+        local_admin_cfg=get_local_admin_config(),
         teacher_passcode=teacher_passcode,
         verified_users=verified_users,
         blocked_users=blocked_users,
         blocked_emails=blocked_emails,
         admin_permissions=admin_permissions,
-        equipment_data=equipment_data
+        equipment_data=equipment_data,
+        semester_snapshots=semester_snapshots
     )
 
 
@@ -2799,9 +1878,19 @@ def admin_delete_equipment(asset_id):
 
 @app.route('/api/network-heartbeat', methods=['POST'])
 def api_network_heartbeat():
-    """[#QTTB-03 Hybrid Push] API nhận dữ liệu quét 8 Router (full telemetry hoặc ping-only) từ B42Lab NetAgent tại trường."""
+    """[#QTTB-03 Hybrid Push] API nhận dữ liệu quét 8 Router (full telemetry hoặc ping-only, hỗ trợ gzip) từ B42Lab NetAgent tại trường."""
+    import gzip as _gzip
     import hmac as _hmac
-    data = request.get_json(silent=True) or {}
+    if (request.headers.get('Content-Encoding') or '').strip().lower() == 'gzip':
+        try:
+            raw_gz = request.get_data(cache=False)
+            data = json.loads(_gzip.decompress(raw_gz).decode('utf-8', errors='replace')) if raw_gz else {}
+            if not isinstance(data, dict):
+                data = {}
+        except Exception:
+            return jsonify({'success': False, 'message': 'Invalid gzip payload'}), 400
+    else:
+        data = request.get_json(silent=True) or {}
     provided_key = (data.get('agent_key') or request.headers.get('X-Agent-Key') or '').strip()
 
     conn = get_db_connection()
@@ -3180,7 +2269,7 @@ def api_router_monitor_save_pc_ouis():
 @admin_required
 def save_ca_time_config():
     """Lưu cấu hình giờ Bắt đầu / Kết thúc của 4 Ca học."""
-    return_tab = (request.form.get('return_tab') or 'overview').strip()
+    return_tab = (request.form.get('return_tab') or 'settings').strip()
     conn = get_db_connection()
     for slot in range(1, 5):
         s_val = (request.form.get(f'ca{slot}_start') or '').strip()
@@ -3199,14 +2288,11 @@ def save_ca_time_config():
 @admin_required
 def export_usage_report():
     """Xuất báo cáo Excel hiệu suất sử dụng PC 8 phòng theo Tuần / Tháng / Học kỳ."""
-    import importlib
-    import usage_report_generator as _urg
-    importlib.reload(_urg)
     mode = (request.args.get('mode') or 'week').strip().lower()
     if mode not in ('week', 'month', 'semester'):
         mode = 'week'
     conn = get_db_connection()
-    buf, _ = _urg.build_usage_excel_report(conn, mode=mode)
+    buf, _ = build_usage_excel_report(conn, mode=mode)
     conn.close()
     filename = f"Bao_Cao_Su_Dung_PC_{mode}_{get_vn_today_iso()}.xlsx"
     return send_file(
@@ -3341,6 +2427,86 @@ def export_monthly_report_word():
         download_name=filename,
         mimetype='application/vnd.openxmlformats-officedocument.wordprocessingml.document'
     )
+
+
+@app.route('/admin/export-start-semester-word')
+@admin_required
+def export_start_semester_word():
+    """Xuất file Word (.docx) Báo cáo ĐẦU HỌC KỲ (HK1 hoặc HK2) chuẩn Phòng QTTB (CSLT)."""
+    from semester_word_reports import build_start_semester_word_report
+    academic_year = (request.args.get('academic_year') or '2026-2027').strip()
+    semester_key = (request.args.get('semester') or 'HK1').strip().upper()
+    buf, filename = build_start_semester_word_report(
+        academic_year=academic_year,
+        semester_key=semester_key,
+    )
+    return send_file(
+        buf,
+        as_attachment=True,
+        download_name=filename,
+        mimetype='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    )
+
+
+@app.route('/admin/export-end-semester-word')
+@admin_required
+def export_end_semester_word():
+    """Xuất file Word (.docx) Báo cáo CUỐI HỌC KỲ (HK1 hoặc HK2) gồm TKB + Vận hành hệ thống."""
+    from semester_word_reports import build_end_semester_word_report
+    academic_year = (request.args.get('academic_year') or '2026-2027').strip()
+    semester_key = (request.args.get('semester') or 'HK1').strip().upper()
+    from_date = (request.args.get('from_date') or '').strip()
+    to_date = (request.args.get('to_date') or '').strip()
+    buf, filename = build_end_semester_word_report(
+        academic_year=academic_year,
+        semester_key=semester_key,
+        from_date=from_date,
+        to_date=to_date,
+    )
+    return send_file(
+        buf,
+        as_attachment=True,
+        download_name=filename,
+        mimetype='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    )
+
+
+@app.route('/admin/export-annual-summary-word')
+@admin_required
+def export_annual_summary_word():
+    """Xuất file Word (.docx) Báo cáo TỔNG KẾT CẢ NĂM HỌC (HK1 + HK2) từ bản Chốt sổ (Snapshot)."""
+    from semester_word_reports import build_annual_summary_word_report
+    academic_year = (request.args.get('academic_year') or '2026-2027').strip()
+    buf, filename = build_annual_summary_word_report(academic_year=academic_year)
+    return send_file(
+        buf,
+        as_attachment=True,
+        download_name=filename,
+        mimetype='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    )
+
+
+@app.route('/admin/snapshot-semester', methods=['POST'])
+@admin_required
+def snapshot_semester():
+    """Chốt sổ (Lưu Snapshot) số liệu Học kỳ 1 hoặc Học kỳ 2 trước khi xóa TKB chuyển sang kỳ mới."""
+    from semester_word_reports import capture_semester_snapshot
+    academic_year = (request.form.get('academic_year') or '2026-2027').strip()
+    semester_key = (request.form.get('semester') or 'HK1').strip().upper()
+    from_date = (request.form.get('from_date') or '').strip()
+    to_date = (request.form.get('to_date') or '').strip()
+    res = capture_semester_snapshot(
+        academic_year=academic_year,
+        semester_key=semester_key,
+        saved_by=get_current_user_email() or 'Admin',
+        from_date=from_date,
+        to_date=to_date,
+    )
+    flash(
+        f"Đã chốt sổ {res['semester_key']} năm học {res['academic_year']} thành công ({res['total_ca']}/192 ca – {res['util_rate']}%). Bạn có thể yên tâm xóa TKB cũ để nhập kỳ mới!",
+        "success"
+    )
+    return redirect(url_for('admin_panel', tab='reports'))
 
 
 def build_overtime_report_excel(ot_rows, month_str):
@@ -3628,9 +2794,16 @@ def add_worklog():
     notes = (request.form.get('notes') or '').strip()
     priority = (request.form.get('priority') or 'normal').strip()
     status = (request.form.get('status') or 'in_progress').strip()
+    raw_completed_date = (request.form.get('completed_date') or '').strip()
     created_by = get_current_user_email() or 'Admin'
     today_iso = get_vn_today_iso()
-    completed_date = today_iso if status == 'completed' else None
+    if raw_completed_date:
+        completed_date = raw_completed_date
+        status = 'completed'
+    elif status == 'completed':
+        completed_date = today_iso
+    else:
+        completed_date = None
 
     if not content:
         flash("Vui lòng nhập nội dung công việc!", "warning")
@@ -3660,6 +2833,7 @@ def edit_worklog(log_id):
     notes = (request.form.get('notes') or '').strip()
     priority = (request.form.get('priority') or 'normal').strip()
     status = (request.form.get('status') or 'in_progress').strip()
+    raw_completed_date = (request.form.get('completed_date') or '').strip()
 
     if not content:
         flash("Nội dung công việc không được để trống!", "warning")
@@ -3668,7 +2842,10 @@ def edit_worklog(log_id):
     today_iso = get_vn_today_iso()
     conn = get_db_connection()
     row = conn.execute("SELECT status, completed_date FROM work_logs WHERE id = ?", (log_id,)).fetchone()
-    if status == 'completed':
+    if raw_completed_date:
+        completed_date = raw_completed_date
+        status = 'completed'
+    elif status == 'completed':
         completed_date = (row['completed_date'] if row and row['completed_date'] else today_iso)
     else:
         completed_date = None
@@ -3746,6 +2923,109 @@ def bulk_delete_worklogs():
     else:
         flash("Chưa có công việc nào được chọn để xóa.", "warning")
     return redirect(url_for('admin_panel', tab='worklog'))
+
+
+@app.route('/admin/worklog/from-request', methods=['POST'])
+@admin_required
+def add_worklog_from_request():
+    """Chuyển 1 yêu cầu từ User (booking / cancellation / issue) thành đầu công việc 'Đang thực hiện' trong Nhật ký công việc."""
+    data = request.get_json(silent=True) or request.form
+    req_type = (data.get('req_type') or '').strip().lower()
+    try:
+        req_id = int(data.get('req_id'))
+    except (ValueError, TypeError):
+        return jsonify({'success': False, 'message': 'Mã yêu cầu không hợp lệ.'}), 400
+
+    if req_type not in ('booking', 'cancellation', 'issue'):
+        return jsonify({'success': False, 'message': 'Loại yêu cầu không hợp lệ.'}), 400
+
+    conn = get_db_connection()
+    existing = conn.execute(
+        "SELECT id FROM work_logs WHERE source_type = ? AND source_id = ?",
+        (req_type, req_id)
+    ).fetchone()
+    if existing:
+        conn.close()
+        return jsonify({
+            'success': True,
+            'already_exists': True,
+            'log_id': existing['id'],
+            'message': 'Yêu cầu này đã được đưa vào Nhật ký công việc trước đó.'
+        })
+
+    if req_type == 'booking':
+        rec = conn.execute("SELECT * FROM booking_requests WHERE id = ?", (req_id,)).fetchone()
+        if not rec:
+            conn.close()
+            return jsonify({'success': False, 'message': 'Không tìm thấy yêu cầu đăng ký.'}), 404
+        rec_d = dict(rec)
+        room_str = f"P.{rec_d['room']}" if rec_d.get('room') else 'Toàn bộ'
+        sw = (rec_d.get('software_required') or '').strip()
+        inet = (rec_d.get('internet_requirement') or '').strip()
+        purpose_txt = (rec_d.get('purpose') or '').strip()
+        is_exam = ('thi' in purpose_txt.lower())
+        subj = (rec_d.get('subject_name') or purpose_txt or 'Mượn phòng thực hành').strip()
+        category = 'network' if (is_exam and inet) else ('software' if sw else 'other')
+        priority = 'high' if is_exam else 'medium'
+        sp_txt = f"{float(rec_d['start_period']):g}-{float(rec_d['end_period']):g}" if (rec_d.get('start_period') is not None and rec_d.get('end_period') is not None) else ''
+        tag_lbl = "Phòng Thi" if is_exam else "Phòng Học"
+        content = f"[{tag_lbl} #{req_id}] {room_str} • {subj} (Ngày {rec_d.get('study_period') or '—'}, Thứ {rec_d.get('day_of_week')}, Tiết {sp_txt})"
+        if inet:
+            content += f"\nYêu cầu Internet (Thi): {inet}"
+        if sw:
+            content += f"\nPhần mềm yêu cầu: {sw}"
+        notes = f"Người gửi: {rec_d.get('requester_name') or '—'} ({rec_d.get('department') or '—'}) • Email: {rec_d.get('email') or '—'}"
+
+    elif req_type == 'issue':
+        rec = conn.execute("SELECT * FROM issue_reports WHERE id = ?", (req_id,)).fetchone()
+        if not rec:
+            conn.close()
+            return jsonify({'success': False, 'message': 'Không tìm thấy báo cáo sự cố.'}), 404
+        room_str = f"P.{rec['room']}" if rec['room'] else 'Toàn bộ'
+        cat_raw = (rec['issue_category'] or '').lower()
+        if 'mạng' in cat_raw or 'internet' in cat_raw or 'công tác thi' in cat_raw:
+            category = 'network'
+        elif 'phần mềm' in cat_raw or 'hệ điều hành' in cat_raw:
+            category = 'software'
+        else:
+            category = 'hardware'
+        priority = 'high'
+        tag_lbl = "Hỗ trợ thi/Mạng" if 'công tác thi' in cat_raw else "Hỗ trợ KT"
+        content = f"[{tag_lbl} #{req_id}] {room_str} ({rec['machine_number'] or '—'}) • {rec['issue_category'] or 'Hỗ trợ kỹ thuật'}\nMô tả: {rec['description'] or ''}"
+        notes = f"Người báo: {rec['reporter_name'] or '—'} ({rec['department'] or '—'}) • Email: {rec['email'] or '—'}"
+
+    else:  # cancellation
+        rec = conn.execute("SELECT * FROM cancellations WHERE id = ?", (req_id,)).fetchone()
+        if not rec:
+            conn.close()
+            return jsonify({'success': False, 'message': 'Không tìm thấy thông báo nghỉ.'}), 404
+        room_str = f"P.{rec['room']}" if rec['room'] else 'Toàn bộ'
+        category = 'other'
+        priority = 'medium'
+        content = f"[Báo vắng #{req_id}] {room_str} • Ngày {rec['cancel_date'] or '—'} ({rec['period'] or '—'})\nLý do: {rec['reason'] or 'Báo nghỉ đột xuất'}"
+        notes = f"Giảng viên: {rec['teacher_name'] or '—'} ({rec['department'] or '—'}) • Email: {rec['email'] or '—'}"
+
+    cursor = conn.cursor()
+    cursor.execute('''
+        INSERT INTO work_logs (
+            work_date, shift_name, category, target_rooms, content, notes,
+            priority, status, created_by, created_at, source_type, source_id
+        ) VALUES (?, 'Trong ngày', ?, ?, ?, ?, ?, 'in_progress', ?, ?, ?, ?)
+    ''', (
+        get_vn_today_iso(), category, room_str, content, notes,
+        priority, get_current_user_email() or 'Admin', get_vn_now_iso(),
+        req_type, req_id
+    ))
+    new_id = cursor.lastrowid
+    conn.commit()
+    conn.close()
+
+    return jsonify({
+        'success': True,
+        'already_exists': False,
+        'log_id': new_id,
+        'message': f"Đã thêm vào Nhật ký công việc (#{new_id} — Đang thực hiện)!"
+    })
 
 
 @app.route('/admin/worklog/export', methods=['GET'])
@@ -4099,6 +3379,77 @@ def toggle_booking_status():
     return redirect(url_for('admin_panel', tab=return_tab))
 
 
+@app.route('/admin/settings/local-admin', methods=['POST'])
+@admin_required
+def update_local_admin_settings():
+    """Super Admin cập nhật cấu hình đăng nhập Admin cục bộ (Bật/Tắt, Username, Tên hiển thị, Đổi mật khẩu)."""
+    return_tab = (request.form.get('return_tab') or 'settings').strip()
+    if get_user_admin_role() != 'super_admin':
+        flash("Chỉ Super Admin mới có quyền thay đổi cấu hình đăng nhập Admin cục bộ!", "danger")
+        return redirect(url_for('admin_panel', tab=return_tab))
+
+    enabled = '1' if request.form.get('local_admin_enabled') == '1' else '0'
+    username = (request.form.get('local_admin_username') or '').strip()
+    display_name = (request.form.get('local_admin_display_name') or '').strip()
+    raw_login_path = (request.form.get('local_admin_path') or '').strip()
+    login_path = sanitize_local_admin_path(raw_login_path)
+    new_password = request.form.get('local_admin_new_password') or ''
+    confirm_password = request.form.get('local_admin_confirm_password') or ''
+
+    if len(username) < 3 or any(ch.isspace() for ch in username):
+        flash("Tên đăng nhập cục bộ phải có ít nhất 3 ký tự và không chứa khoảng trắng.", "warning")
+        return redirect(url_for('admin_panel', tab=return_tab))
+
+    if len(login_path) < 4 or login_path in _RESERVED_LOCAL_PATHS:
+        flash("Đường dẫn đăng nhập ẩn phải có ít nhất 4 ký tự (a-z, 0-9, -, _) và không trùng đường dẫn hệ thống.", "warning")
+        return redirect(url_for('admin_panel', tab=return_tab))
+
+    if not display_name:
+        display_name = 'Quản trị viên Cục bộ'
+
+    conn = get_db_connection()
+    current_cfg = get_local_admin_config(conn=conn, include_hash=True)
+    new_pw_hash = current_cfg['password_hash']
+
+    if new_password or confirm_password:
+        if len(new_password) < 6:
+            conn.close()
+            flash("Mật khẩu mới phải có ít nhất 6 ký tự.", "warning")
+            return redirect(url_for('admin_panel', tab=return_tab))
+        if new_password != confirm_password:
+            conn.close()
+            flash("Mật khẩu mới và Xác nhận mật khẩu không khớp.", "warning")
+            return redirect(url_for('admin_panel', tab=return_tab))
+        new_pw_hash = generate_password_hash(new_password)
+
+    if enabled == '1' and not new_pw_hash:
+        conn.close()
+        flash("Vui lòng thiết lập mật khẩu trước khi bật đăng nhập Admin cục bộ.", "warning")
+        return redirect(url_for('admin_panel', tab=return_tab))
+
+    updated_at = get_vn_now_str()
+    updates = {
+        'local_admin_enabled': enabled,
+        'local_admin_username': username,
+        'local_admin_display_name': display_name,
+        'local_admin_path': login_path,
+        'local_admin_password_hash': new_pw_hash,
+        'local_admin_updated_at': updated_at,
+    }
+    for k, v in updates.items():
+        conn.execute("INSERT OR REPLACE INTO system_settings (key, value) VALUES (?, ?)", (k, v))
+    conn.commit()
+    conn.close()
+
+    if session.get('auth_method') == 'local_admin':
+        session['user_name'] = display_name
+
+    pw_note = " (đã cập nhật mật khẩu mới)" if new_password else ""
+    state_str = "ĐANG BẬT" if enabled == '1' else "ĐANG TẮT"
+    flash(f"Đã lưu cấu hình Admin cục bộ ({state_str}, tài khoản: {username}, URL: /{login_path}){pw_note}.", "success")
+    return redirect(url_for('admin_panel', tab=return_tab))
+
+
 @app.route('/admin/update-teacher-passcode', methods=['POST'])
 @admin_required
 def update_teacher_passcode():
@@ -4214,7 +3565,7 @@ def add_admin_permission():
     """Super Admin thêm tài khoản Contributor (Chỉ xem, không có quyền chỉnh sửa/duyệt/xóa)."""
     return_tab = (request.form.get('return_tab') or 'settings').strip()
     current_email = (get_current_user_email() or '').strip().lower()
-    if current_email != SUPER_ADMIN_EMAIL.lower():
+    if get_user_admin_role() != 'super_admin':
         flash("Chỉ Super Admin (mlhang@hcmus.edu.vn) mới có quyền thêm hoặc thay đổi phân quyền!", "danger")
         return redirect(url_for('admin_panel', tab=return_tab))
 
@@ -4256,8 +3607,7 @@ def add_admin_permission():
 def delete_admin_permission(perm_id):
     """Super Admin thu hồi quyền Contributor của một email."""
     return_tab = (request.form.get('return_tab') or 'settings').strip()
-    current_email = (get_current_user_email() or '').strip().lower()
-    if current_email != SUPER_ADMIN_EMAIL.lower():
+    if get_user_admin_role() != 'super_admin':
         flash("Chỉ Super Admin (mlhang@hcmus.edu.vn) mới có quyền thu hồi phân quyền!", "danger")
         return redirect(url_for('admin_panel', tab=return_tab))
 
@@ -4346,16 +3696,31 @@ def update_request_status(request_id):
     req = conn.execute("SELECT * FROM booking_requests WHERE id = ?", (request_id,)).fetchone()
     email_suffix = ""
     if req:
-        if new_status == 'Approved' and req['status'] != 'Approved':
-            class_code = req['class_code'] if req['class_code'] else 'MƯỢN PHÒNG'
-            subject_name = req['subject_name'] if req['subject_name'] else req['purpose']
+        req_d = dict(req)
+        is_sw_req = (req_d.get('request_type') == 'software')
+        if new_status == 'Approved' and req['status'] != 'Approved' and not is_sw_req:
+            purpose_txt = (req_d.get('purpose') or '').strip()
+            is_exam = ('thi' in purpose_txt.lower())
+            schedule_type = 'exam' if is_exam else 'study'
+            exam_time_range = extract_exam_time_range(purpose_txt) if is_exam else ''
+            inet_req = (req_d.get('internet_requirement') or '').strip()
+            class_code = req['class_code'] if req['class_code'] else ('PHÒNG THI' if is_exam else 'MƯỢN PHÒNG')
+            subject_name = req['subject_name'] if req['subject_name'] else purpose_txt
             department = req['department'] if req['department'] else req['requester_name']
             study_period = normalize_study_period_str(req['study_period']) if req['study_period'] else get_vn_today().strftime('%d/%m/%Y')
+            note_parts = []
+            if is_exam:
+                note_parts.append(f"Lịch Thi ({exam_time_range})" if exam_time_range else "Lịch Thi")
+            if inet_req:
+                note_parts.append(f"Mạng: {inet_req}")
+            if (req_d.get('software_required') or '').strip():
+                note_parts.append(f"PM: {req_d['software_required'].strip()}")
+            sched_notes = " | ".join(note_parts)
 
             conn.execute('''
-                INSERT INTO schedules (room, day_of_week, start_period, end_period, class_code, subject_name, department, study_period, num_weeks, is_ended_early)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 0)
-            ''', (req['room'], req['day_of_week'], req['start_period'], req['end_period'], class_code, subject_name, department, study_period))
+                INSERT INTO schedules (room, day_of_week, start_period, end_period, class_code, subject_name, department, study_period, num_weeks, is_ended_early, notes, schedule_type, internet_requirement, exam_time_range)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?)
+            ''', (req['room'], req['day_of_week'], req['start_period'], req['end_period'], class_code, subject_name, department, study_period, sched_notes, schedule_type, inet_req, exam_time_range))
 
         final_note = admin_note if admin_note else (req['admin_note'] or '')
         conn.execute(
@@ -4539,7 +3904,9 @@ def add_schedule():
             'department': request.form.get('department'),
             'study_period': request.form.get('study_period', ''),
             'num_weeks': request.form.get('num_weeks', 15),
-            'notes': request.form.get('notes', '')
+            'notes': request.form.get('notes', ''),
+            'schedule_type': request.form.get('schedule_type', 'study'),
+            'internet_requirement': request.form.get('internet_requirement', '')
         }]
 
     validated_rows = []
@@ -4570,17 +3937,20 @@ def add_schedule():
         department = (item.get('department') or '').strip()
         study_period = normalize_study_period_str(item.get('study_period', ''))
         notes = (item.get('notes') or '').strip()
+        schedule_type = 'exam' if (item.get('schedule_type') or '').strip().lower() == 'exam' else 'study'
+        internet_requirement = (item.get('internet_requirement') or '').strip() if schedule_type == 'exam' else ''
 
         validated_rows.append((
             room, day_of_week, start_period, end_period,
-            class_code, subject_name, department, study_period, num_weeks, notes
+            class_code, subject_name, department, study_period, num_weeks, notes,
+            schedule_type, internet_requirement
         ))
 
     conn = get_db_connection()
     for row_vals in validated_rows:
         conn.execute('''
-            INSERT INTO schedules (room, day_of_week, start_period, end_period, class_code, subject_name, department, study_period, num_weeks, is_ended_early, notes)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+            INSERT INTO schedules (room, day_of_week, start_period, end_period, class_code, subject_name, department, study_period, num_weeks, is_ended_early, notes, schedule_type, internet_requirement)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
         ''', row_vals)
     conn.commit()
     conn.close()
@@ -4624,20 +3994,217 @@ def edit_schedule(schedule_id):
     department = (request.form.get('department') or '').strip()
     study_period = normalize_study_period_str(request.form.get('study_period', ''))
     notes = (request.form.get('notes') or '').strip()
+    schedule_type = 'exam' if (request.form.get('schedule_type') or '').strip().lower() == 'exam' else 'study'
+    internet_requirement = (request.form.get('internet_requirement') or '').strip() if schedule_type == 'exam' else ''
 
     conn = get_db_connection()
     conn.execute('''
         UPDATE schedules
         SET room = ?, day_of_week = ?, start_period = ?, end_period = ?,
             class_code = ?, subject_name = ?, department = ?, study_period = ?,
-            num_weeks = ?, notes = ?
+            num_weeks = ?, notes = ?, schedule_type = ?, internet_requirement = ?
         WHERE id = ?
-    ''', (room, day_of_week, start_period, end_period, class_code, subject_name, department, study_period, num_weeks, notes, schedule_id))
+    ''', (room, day_of_week, start_period, end_period, class_code, subject_name, department, study_period, num_weeks, notes, schedule_type, internet_requirement, schedule_id))
     conn.commit()
     conn.close()
 
     flash(f"Đã cập nhật lịch môn '{subject_name}' (Phòng {room}, Thứ {day_of_week}) thành công.", "success")
     return redirect(url_for('admin_panel', tab='schedules', schedule_filter=schedule_filter))
+
+
+def _is_schedule_active_on_day(row_dict, target_date):
+    """Kiểm tra một bản ghi schedules có hiệu lực vào đúng ngày target_date hay không."""
+    if int(row_dict.get('is_ended_early') or 0) == 1:
+        return False
+    sp_dt = parse_study_period_date(row_dict.get('study_period') or '')
+    if not sp_dt:
+        return True
+    num_weeks = max(1, int(row_dict.get('num_weeks') or 15))
+    sp_monday = sp_dt - datetime.timedelta(days=sp_dt.weekday())
+    target_monday = target_date - datetime.timedelta(days=target_date.weekday())
+    week_num = ((target_monday - sp_monday).days // 7) + 1
+    return 1 <= week_num <= num_weeks
+
+
+def _map_periods_to_cas(start_p, end_p):
+    """Ánh xạ khoảng tiết (start_p..end_p) sang danh sách Ca (1..4)."""
+    cas = []
+    # Ca 1: Tiết 1 - 3.5 | Ca 2: Tiết 3.5 - 5 | Ca 3: Tiết 6 - 8.5 | Ca 4: Tiết 8.5 - 10
+    if start_p < 3.5 and end_p > 1:
+        cas.append(1)
+    if start_p < 5.5 and end_p > 3.5:
+        cas.append(2)
+    if start_p < 8.5 and end_p > 5.5:
+        cas.append(3)
+    if end_p > 8.5:
+        cas.append(4)
+    return cas or [1]
+
+
+def _check_cancellation_match(cancels_for_day, room, start_p, end_p):
+    """Kiểm tra có đơn Báo vắng (Approved) trùng phòng & khung tiết trong ngày hay không."""
+    for c in cancels_for_day:
+        if normalize_room_code(c.get('room')) != room:
+            continue
+        p_txt = (c.get('period') or '').lower()
+        if not p_txt or 'cả ngày' in p_txt:
+            return c
+        if ('sáng' in p_txt or 'ca 1' in p_txt or 'ca 2' in p_txt) and start_p <= 5:
+            return c
+        if ('chiều' in p_txt or 'ca 3' in p_txt or 'ca 4' in p_txt) and end_p >= 6:
+            return c
+        nums = [float(x) for x in re.findall(r'\d+(?:\.\d+)?', p_txt)]
+        if len(nums) >= 2:
+            if max(start_p, nums[0]) < min(end_p, nums[1]):
+                return c
+        elif len(nums) == 1:
+            if start_p <= nums[0] <= end_p:
+                return c
+    return None
+
+
+@app.route('/admin/print-door-schedule')
+@admin_required
+def print_door_schedule():
+    """Trang Xem trước & In A4 Phiếu Lịch Mở Cửa Phòng Máy (Theo Ngày 8x4 hoặc Theo Tuần, lọc Học/Thi)."""
+    mode = (request.args.get('mode') or 'day').strip().lower()
+    if mode not in ('day', 'week'):
+        mode = 'day'
+    filter_type = (request.args.get('type') or 'all').strip().lower()
+    if filter_type not in ('all', 'study', 'exam'):
+        filter_type = 'all'
+    filter_room = (request.args.get('room') or 'all').strip()
+
+    raw_date = (request.args.get('date') or '').strip()
+    try:
+        target_date = datetime.datetime.strptime(raw_date, '%Y-%m-%d').date() if raw_date else get_vn_today()
+    except Exception:
+        target_date = get_vn_today()
+
+    rooms_list = ['5.1', '5.2', '5.3', '6.1', '6.2', '6.3', '6.5', '6.6']
+    if filter_room != 'all' and filter_room not in rooms_list:
+        filter_room = 'all'
+    active_rooms = rooms_list if filter_room == 'all' else [filter_room]
+
+    conn = get_db_connection()
+    ca_cfg = get_ca_time_config(conn)
+    all_scheds = [dict(r) for r in conn.execute("SELECT * FROM schedules ORDER BY room, day_of_week, start_period").fetchall()]
+    all_cancels = [dict(r) for r in conn.execute("SELECT * FROM cancellations WHERE status = 'Approved'").fetchall()]
+    conn.close()
+
+    # Chuẩn hóa thời gian 4 ca
+    ca_headers = [
+        {'num': 1, 'label': 'Ca 1', 'time': f"{ca_cfg.get('ca1', {}).get('start', '07:40')} – {ca_cfg.get('ca1', {}).get('end', '09:50')}"},
+        {'num': 2, 'label': 'Ca 2', 'time': f"{ca_cfg.get('ca2', {}).get('start', '09:50')} – {ca_cfg.get('ca2', {}).get('end', '12:00')}"},
+        {'num': 3, 'label': 'Ca 3', 'time': f"{ca_cfg.get('ca3', {}).get('start', '12:40')} – {ca_cfg.get('ca3', {}).get('end', '14:50')}"},
+        {'num': 4, 'label': 'Ca 4', 'time': f"{ca_cfg.get('ca4', {}).get('start', '14:50')} – {ca_cfg.get('ca4', {}).get('end', '17:00')}"},
+    ]
+
+    # Xác định các ngày cần xử lý
+    monday = target_date - datetime.timedelta(days=target_date.weekday())
+    if mode == 'day':
+        days_to_process = [target_date]
+    else:
+        days_to_process = [monday + datetime.timedelta(days=i) for i in range(6)]  # T2 -> T7
+
+    weekday_names = {0: 'Thứ 2', 1: 'Thứ 3', 2: 'Thứ 4', 3: 'Thứ 5', 4: 'Thứ 6', 5: 'Thứ 7', 6: 'Chủ Nhật'}
+
+    # Map cancellations theo ngày YYYY-MM-DD
+    cancels_by_date = {}
+    for c in all_cancels:
+        c_dt = parse_study_period_date(c.get('cancel_date') or '')
+        if c_dt:
+            cancels_by_date.setdefault(c_dt.strftime('%Y-%m-%d'), []).append(c)
+
+    # Xây dựng dữ liệu
+    day_matrix = {r: {1: [], 2: [], 3: [], 4: []} for r in active_rooms}
+    week_rows = []
+    summary = {'total_open': 0, 'exam_count': 0, 'study_count': 0, 'cancelled_count': 0}
+
+    for dt in days_to_process:
+        dow = dt.weekday() + 2  # Mon=2..Sun=8
+        if dow > 7:
+            continue
+        dt_iso = dt.strftime('%Y-%m-%d')
+        dt_vn = dt.strftime('%d/%m/%Y')
+        day_cancels = cancels_by_date.get(dt_iso, [])
+
+        for s in all_scheds:
+            r_code = normalize_room_code(s.get('room'))
+            if r_code not in active_rooms:
+                continue
+            if int(s.get('day_of_week') or 0) != dow:
+                continue
+            if not _is_schedule_active_on_day(s, dt):
+                continue
+
+            s_type = (s.get('schedule_type') or 'study').strip().lower()
+            if s_type not in ('study', 'exam'):
+                s_type = 'study'
+            # Nhận diện bổ sung nếu lớp có ghi 'PHÒNG THI' hoặc 'THI' rõ ràng ở class_code
+            if s_type == 'study' and (s.get('class_code') or '').strip().upper() == 'PHÒNG THI':
+                s_type = 'exam'
+
+            if filter_type != 'all' and s_type != filter_type:
+                continue
+
+            sp = float(s.get('start_period') or 1)
+            ep = float(s.get('end_period') or 5)
+            cancel_match = _check_cancellation_match(day_cancels, r_code, sp, ep)
+            inet_req = (s.get('internet_requirement') or '').strip()
+            cas = _map_periods_to_cas(sp, ep)
+
+            entry = {
+                'date_vn': dt_vn,
+                'weekday_label': weekday_names.get(dt.weekday(), f'Thứ {dow}'),
+                'room': r_code,
+                'start_period': f"{sp:g}",
+                'end_period': f"{ep:g}",
+                'ca_label': ' + '.join(f"Ca {c}" for c in cas),
+                'subject_name': s.get('subject_name') or '—',
+                'class_code': s.get('class_code') or '',
+                'department': s.get('department') or '',
+                'schedule_type': s_type,
+                'internet_requirement': inet_req,
+                'notes': (s.get('notes') or '').strip(),
+                'is_cancelled': bool(cancel_match),
+                'cancel_reason': (cancel_match.get('reason') or 'GV báo nghỉ') if cancel_match else '',
+            }
+
+            if entry['is_cancelled']:
+                summary['cancelled_count'] += 1
+            else:
+                summary['total_open'] += 1
+                if s_type == 'exam':
+                    summary['exam_count'] += 1
+                else:
+                    summary['study_count'] += 1
+
+            week_rows.append(entry)
+            if mode == 'day':
+                for c_num in cas:
+                    day_matrix[r_code][c_num].append(entry)
+
+    week_rows.sort(key=lambda x: (x['date_vn'], float(x['start_period']), x['room']))
+    saturday = monday + datetime.timedelta(days=5)
+
+    return render_template(
+        'print_door_schedule.html',
+        mode=mode,
+        filter_type=filter_type,
+        filter_room=filter_room,
+        target_date_iso=target_date.strftime('%Y-%m-%d'),
+        target_date_vn=target_date.strftime('%d/%m/%Y'),
+        target_weekday=weekday_names.get(target_date.weekday(), ''),
+        week_range_vn=f"{monday.strftime('%d/%m/%Y')} – {saturday.strftime('%d/%m/%Y')}",
+        rooms_list=rooms_list,
+        active_rooms=active_rooms,
+        ca_headers=ca_headers,
+        day_matrix=day_matrix,
+        week_rows=week_rows,
+        summary=summary,
+        printed_at=get_vn_now_str('%H:%M %d/%m/%Y'),
+    )
 
 
 @app.route('/admin/import_schedule', methods=['POST'])
